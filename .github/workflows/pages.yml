@@ -1,5 +1,7 @@
-# Deploys the repo root to GitHub Pages. No build step: files are served
-# as-is. Repo setting needed once: Settings > Pages > Source: GitHub Actions.
+# Deploys the static app to GitHub Pages. Structure follows GitHub's
+# official Pages starter workflow (separate build and deploy jobs).
+# No build step: files are served as-is.
+# Repo setting needed once: Settings > Pages > Source: GitHub Actions.
 name: Deploy to GitHub Pages
 
 on:
@@ -18,41 +20,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      # Allowlist: copy only what the app serves. Everything else (docs/,
+      # scripts/, server.js, package.json, CLAUDE.md, ROADMAP.md, .claude,
+      # .github, ...) is never copied, so it can't be published by accident.
+      # Keep this list in step with APP_SHELL in sw.js.
+      - name: Stage site
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir _site
+          cp index.html manifest.json sw.js _site/
+          cp -R css js icons _site/
+          echo "Staged files:"
+          find _site -type f | sort
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out
-        uses: actions/checkout@v5
-
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-
-      # Copy the repo root, minus dev-only files, into _site so docs,
-      # scripts and the dev server are not published.
-      - name: Stage site
-        run: |
-          mkdir -p _site
-          rsync -a ./ _site/ \
-            --exclude '.git' \
-            --exclude '.github' \
-            --exclude '_site' \
-            --exclude 'docs' \
-            --exclude 'scripts' \
-            --exclude 'server.js' \
-            --exclude 'package.json' \
-            --exclude 'CLAUDE.md' \
-            --exclude 'ROADMAP.md' \
-            --exclude '.gitignore'
-          ls -R _site
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: _site
-
-      - name: Deploy
+      - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
