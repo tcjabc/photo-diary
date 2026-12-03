@@ -1,0 +1,176 @@
+// Hand-rolled IndexedDB wrapper (no dependencies). Open/upgrade pattern is
+// carried over from the workout PWA: one memoised open, and an idempotent
+// onupgradeneeded that only creates what is missing, so any old version
+// upgrades cleanly without a switch on oldVersion.
+//
+// Writes resolve on transaction `complete` (data is committed), not on
+// request `success`. Records use string ids (see newId) so backups can be
+// restored with their ids intact.
+//
+// Stores (data model in CLAUDE.md):
+//   fasts:    { id, startedAt, endedAt|null, protocolMinutes, completed }
+//   meals:    { id, photoBlob, takenAt, note?, slot, aiAnalysis?, fastId? }
+//   workouts: { id, date, name, durationMin?, note? }
+//   weighIns: { id, date, kg }
+//   rules:    { id, weekStart, text }
+
+const DB_NAME = 'photo-diary';
+const DB_VERSION = 1;
+
+export const STORES = Object.freeze({
+  fasts: 'fasts',
+  meals: 'meals',
+  workouts: 'workouts',
+  weighIns: 'weighIns',
+  rules: 'rules',
+});
+
+// store name -> list of [indexName, keyPath]
+const SCHEMA = {
+  [STORES.fasts]: [['startedAt', 'startedAt']],
+  [STORES.meals]: [['takenAt', 'takenAt'], ['fastId', 'fastId']],
+  [STORES.workouts]: [['date', 'date']],
+  [STORES.weighIns]: [['date', 'date']],
+  [STORES.rules]: [['weekStart', 'weekStart']],
+};
+
+let dbPromise = null;
+
+export function openDB() {
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      const tx = request.transaction;
+
+      for (const [storeName, indexes] of Object.entries(SCHEMA)) {
+        const store = db.objectStoreNames.contains(storeName)
+          ? tx.objectStore(storeName)
+          : db.createObjectStore(storeName, { keyPath: 'id' });
+        for (const [indexName, keyPath] of indexes) {
+          if (!store.indexNames.contains(indexName)) {
+            store.createIndex(indexName, keyPath, { unique: false });
+          }
+        }
+      }
+    };
+
+    request.onsuccess = () => {
+      const db = request.result;
+      // Another tab (or a newer service-worker-served page) wants to
+      // upgrade: close so it isn't blocked; the next call reopens.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+
+    request.onblocked = () => {
+      console.warn('IndexedDB upgrade blocked: close other open tabs of this app.');
+    };
+
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error);
+    };
+  });
+
+  return dbPromise;
+}
+
+// Runs `work(stores)` in one transaction over one or more stores and
+// resolves with whatever `work` returned (requests are unwrapped to their
+// result) once the transaction completes. Rejects on error or abort, in
+// which case nothing in the transaction was written.
+//
+// `stores` is an object keyed by store name. Do not await anything other
+// than IndexedDB requests inside `work`, or the transaction auto-commits.
+export async function transaction(storeNames, mode, work) {
+  const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+  const db = await openDB();
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(names, mode);
+    const stores = {};
+    for (const name of names) stores[name] = tx.objectStore(name);
+
+    let returned;
+    try {
+      returned = work(stores);
+    } catch (err) {
+      tx.abort();
+      reject(err);
+      return;
+    }
+
+    tx.oncomplete = () => {
+      resolve(returned instanceof IDBRequest ? returned.result : returned);
+    };
+    // A failing request bubbles 'error' to the transaction before tx.error
+    // is set, so take the error from the event target (the request).
+    tx.onerror = (event) => reject(event.target.error || tx.error);
+    tx.onabort = () => reject(tx.error || new DOMException('Transaction aborted', 'AbortError'));
+  });
+}
+
+// --- Single-store helpers ---------------------------------------------------
+
+export function get(storeName, id) {
+  return transaction(storeName, 'readonly', (s) => s[storeName].get(id));
+}
+
+export function getAll(storeName) {
+  return transaction(storeName, 'readonly', (s) => s[storeName].getAll());
+}
+
+// Records whose index value falls in `range` (an IDBKeyRange or exact value).
+export function getAllByIndex(storeName, indexName, range) {
+  return transaction(storeName, 'readonly', (s) => s[storeName].index(indexName).getAll(range));
+}
+
+export function put(storeName, record) {
+  return transaction(storeName, 'readwrite', (s) => s[storeName].put(record));
+}
+
+export function remove(storeName, id) {
+  return transaction(storeName, 'readwrite', (s) => s[storeName].delete(id));
+}
+
+// --- Multi-store write (restore) ---------------------------------------------
+
+// Writes records to several stores in ONE transaction: either everything
+// lands or nothing does. `recordsByStore` = { fasts: [...], meals: [...] }.
+// With { replace: true } each listed store is cleared first (full restore).
+export async function putMany(recordsByStore, { replace = false } = {}) {
+  const names = Object.keys(recordsByStore);
+  for (const name of names) {
+    if (!(name in SCHEMA)) throw new Error(`Unknown store: ${name}`);
+  }
+  return transaction(names, 'readwrite', (stores) => {
+    let count = 0;
+    for (const name of names) {
+      if (replace) stores[name].clear();
+      for (const record of recordsByStore[name] ?? []) {
+        stores[name].put(record);
+        count += 1;
+      }
+    }
+    return count;
+  });
+}
+
+// --- Ids ------------------------------------------------------------------
+
+export function newId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  // Fallback for older WebKit: RFC 4122 v4 from getRandomValues.
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}

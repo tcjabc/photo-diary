@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Photo Diary</title>
+<meta name="description" content="Fasting timer, photo food diary and quick workout log. Everything stays on your device.">
+
+<!-- Theme before first paint: stored choice, else the system setting.
+     Key must match SETTINGS_KEY in js/settings.js. -->
+<script>
+  (function () {
+    var theme = null;
+    try {
+      theme = (JSON.parse(localStorage.getItem('photo-diary.settings') || '{}') || {}).theme;
+    } catch (e) {}
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+    document.documentElement.setAttribute('data-theme', theme);
+  })();
+</script>
+
+<!-- content is filled from the --bg token by js/theme.js -->
+<meta name="theme-color" content="">
+
+<!-- PWA / iOS Home Screen -->
+<link rel="manifest" href="./manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Photo Diary">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+
+<link rel="stylesheet" href="./css/tokens.css">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+
+<main class="app-main">
+  <section data-view="fast" aria-labelledby="fast-title">
+    <h1 id="fast-title">Fast</h1>
+    <div id="fast-ring"></div>
+    <p class="placeholder">Fasting timer coming next.</p>
+  </section>
+
+  <section data-view="diary" aria-labelledby="diary-title" hidden>
+    <h1 id="diary-title">Diary</h1>
+    <div class="card placeholder">Photo meal entries will appear here.</div>
+  </section>
+
+  <section data-view="workout" aria-labelledby="workout-title" hidden>
+    <h1 id="workout-title">Workout</h1>
+    <div class="card placeholder">Quick workout log coming soon.</div>
+  </section>
+
+  <section data-view="settings" aria-labelledby="settings-title" hidden>
+    <h1 id="settings-title">Settings</h1>
+
+    <h2>Appearance</h2>
+    <ul class="settings-list">
+      <li class="settings-row">
+        <span>Theme</span>
+        <button type="button" class="icon-button settings-value" data-theme-toggle>
+          <span data-theme-value>Dark</span>
+        </button>
+      </li>
+    </ul>
+
+    <h2>Fasting</h2>
+    <ul class="settings-list">
+      <li class="settings-row">
+        <span>Protocol</span>
+        <span class="settings-value" id="setting-protocol"></span>
+      </li>
+    </ul>
+
+    <h2>Data</h2>
+    <div class="card placeholder">Backup and restore coming soon.</div>
+  </section>
+</main>
+
+<aside class="install-hint" id="install-hint" role="status" hidden>
+  <p class="install-hint-text">
+    <strong>Install Photo Diary</strong>
+    In Safari, tap Share, then “Add to Home Screen”. Safari can clear data
+    for sites used in a browser tab.
+  </p>
+  <button type="button" class="icon-button" data-dismiss aria-label="Dismiss install hint">×</button>
+</aside>
+
+<nav class="tabbar" aria-label="Sections">
+  <a class="tab" href="#fast" data-tab="fast">
+    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4"/></svg>
+    <span>Fast</span>
+  </a>
+  <a class="tab" href="#diary" data-tab="diary">
+    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    <span>Diary</span>
+  </a>
+  <a class="tab" href="#workout" data-tab="workout">
+    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>
+    <span>Workout</span>
+  </a>
+  <a class="tab" href="#settings" data-tab="settings">
+    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+    <span>Settings</span>
+  </a>
+</nav>
+
+<script type="module" src="./js/app.js"></script>
+<script type="module" src="./js/sw-register.js"></script>
+</body>
+</html>

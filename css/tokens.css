@@ -1,0 +1,95 @@
+/* Design tokens: the only place colours, spacing, type sizes and radii are
+   defined. Components in app.css must use these variables, never literals.
+   If a value is missing, add a token here first.
+
+   Mirrors (cannot read CSS variables, keep in sync by hand):
+   - manifest.json: background_color / theme_color = dark --bg
+   - scripts/generate-icons.js: BG = dark --bg, FG = dark --accent,
+     TRACK = dark --border */
+
+:root {
+  color-scheme: dark;
+
+  /* Colour: dark (default) */
+  --bg: #0f172a;
+  --bg-elevated: #1e293b;
+  --border: #334155;
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent: #38bdf8;
+  --on-accent: #04202f;
+  --danger: #f87171;
+  --success: #4ade80;
+
+  /* Ring timer (neutral: no meaning beyond "progress") */
+  --ring-track: var(--bg-elevated);
+  --ring-progress: var(--accent);
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  /* Type */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-xs: 0.7rem;
+  --text-sm: 0.85rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.6rem;
+  --text-display: 2.6rem;
+  --weight-medium: 500;
+  --weight-bold: 700;
+  --weight-heavy: 800;
+  --tracking-caps: 0.08em;
+  --leading-tight: 1.15;
+  --leading-normal: 1.45;
+  --leading-none: 1;
+
+  /* Shape */
+  --radius: 12px;
+  --radius-pill: 999px;
+  --border-width: 1px;
+  --focus-width: 2px;
+  --icon-stroke: 2;
+  --opacity-disabled: 0.5;
+
+  /* Layout */
+  --content-max: 480px;
+  --tabbar-height: 3.5rem;
+  --tap-target: 2.75rem;
+  --icon-size: 1.5rem;
+  --ring-size: min(260px, 72vw);
+  --ring-stroke: 14; /* SVG user units, viewBox is 240 */
+
+  /* Elevation / layering */
+  --z-tabbar: 10;
+  --z-hint: 20;
+  --shadow-raised: 0 -1px 0 var(--border);
+
+  /* Motion */
+  --duration-fast: 0.15s;
+  --duration-ring: 0.3s;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f8fafc;
+  --bg-elevated: #ffffff;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --accent: #0284c7;
+  --on-accent: #ffffff;
+  --danger: #dc2626;
+  --success: #15803d;
+
+  /* --bg-elevated is white in light mode, same as cards, so the ring track
+     would vanish against them: use the border colour as the groove. */
+  --ring-track: var(--border);
+}

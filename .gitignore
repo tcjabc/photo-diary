@@ -1,0 +1,27 @@
+# Dependencies / build output
+node_modules/
+_site/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# Secrets and local config
+.env
+.env.*
+.claude/settings.local.json
+
+# Personal data must never enter this public repo
+# (backup bundles, exported photos, test captures)
+*.zip
+backups/
+exports/
+*.heic
+*.HEIC
+*.jpg
+*.jpeg
+*.JPG
+*.JPEG
