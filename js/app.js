@@ -1,17 +1,19 @@
-// App shell: tab navigation between the four views, plus boot wiring.
+// App shell: tab navigation between the three views, plus boot wiring.
 // One page, views are <section data-view> toggled by the URL hash
-// (#fast, #diary, #workout, #settings) so the back button and Home Screen
-// relaunch behave predictably. No feature logic lives here: feature
-// modules export init*() and listen for the 'viewchange' event.
+// (#home, #diary, #settings) so the back button and Home Screen relaunch
+// behave predictably. Unknown or empty hashes show Home. No feature logic
+// lives here: feature modules export init*() and listen for 'viewchange'.
 import { initTheme } from './theme.js';
 import { initInstallHint } from './install-hint.js';
+import { initMealSheet } from './meal-sheet.js';
 import { initDiary } from './diary.js';
-import { createRing } from './ring.js';
-import { formatHMS } from './time.js';
+import { initHome } from './home.js';
+import { initFab } from './fab.js';
+import { initUpdates } from './updates.js';
 import { getSetting } from './settings.js';
 
-const VIEWS = ['fast', 'diary', 'workout', 'settings'];
-const DEFAULT_VIEW = 'fast';
+const VIEWS = ['home', 'diary', 'settings'];
+const DEFAULT_VIEW = 'home';
 
 function viewFromHash() {
   const name = location.hash.replace(/^#/, '');
@@ -28,19 +30,9 @@ function showView(name) {
   }
   const title = document.querySelector(`[data-view="${name}"] h1`);
   document.title = title ? `${title.textContent} · Photo Diary` : 'Photo Diary';
-  // Lifecycle hook for feature modules (e.g. diary.js frees memory on leave).
+  // Lifecycle hook for feature modules (render on enter, free memory on
+  // leave, FAB visibility).
   window.dispatchEvent(new CustomEvent('viewchange', { detail: { view: name } }));
-}
-
-// Static placeholder ring so the Fast view shows its layout. No timer yet.
-function mountFastPlaceholder() {
-  const host = document.getElementById('fast-ring');
-  if (!host) return;
-  host.replaceWith(createRing({
-    label: 'Not fasting',
-    value: formatHMS(0),
-    ariaLabel: 'Fast progress',
-  }));
 }
 
 function renderSettingsPlaceholder() {
@@ -50,8 +42,13 @@ function renderSettingsPlaceholder() {
 
 initTheme();
 initInstallHint();
-initDiary(); // before the first showView, so it hears the first 'viewchange'
-mountFastPlaceholder();
+initMealSheet();
+// Feature modules before the first showView, so they hear the first
+// 'viewchange'.
+initDiary();
+initHome();
+initFab();
+initUpdates();
 renderSettingsPlaceholder();
 
 window.addEventListener('hashchange', () => showView(viewFromHash()));

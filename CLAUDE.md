@@ -49,6 +49,18 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
 - v2: weight trend, weekly review, in-fasting-window flags on meals.
 - Later: AI check (user's own endpoint/key), filters, charts.
 
+## Navigation and layout
+- Tab bar: **Home, Diary, Settings** (hash routes `#home`, `#diary`, `#settings`). Home is the default; unknown or empty hashes show Home. Views are `<section data-view>` toggled by `js/app.js`, which fires a `viewchange` event (`detail.view`) that feature modules use to render on enter and free memory (blob URLs) on leave.
+- Home ("My day"): Fast card (placeholder; the fasting timer renders into `#home-fast-body`), then a Today timeline, a Yesterday section (hidden when empty) and a "View full diary" link. The timeline is built from entry sources in `js/entries.js` (meals today; workouts and completed fasts are added there as new sources).
+- Adding entries goes through the floating "+" (FAB, `js/fab.js`) on Home and Diary, not per-view Add buttons. Its menu holds Log meal, Log workout and Start fast; unbuilt items stay visible as disabled "Soon".
+- One shared add/edit sheet per entry type, outside `<main>` (meals: `js/meal-sheet.js`). Saving or deleting dispatches a change event (`meals-changed`) that every view listens to, so whatever is showing refreshes.
+- The install hint sits at the top of `<main>` in the page flow, so it never covers the FAB or lists.
+
+## Deploys and versioning
+- **On every deploy that changes any app-shell file, bump `js/version.js` only** (`self.APP_VERSION = 'YYYY.MM.DD-N'`, N = deploy number that day). `sw.js` imports it and derives its cache name from it; the browser byte-compares imported scripts, so the bump alone triggers an update. Don't add a separate version constant anywhere else.
+- New shell files go in `APP_SHELL` in `sw.js` (paths relative). `pages.yml` copies `css/`, `js/` and `icons/` whole, so new files there need no workflow change.
+- A new service worker waits. Settings shows "Update ready, tap to reload" (SKIP_WAITING, then one reload on controllerchange). It also activates by itself once the app is fully closed.
+
 ## Design
 Functional first: clean, neutral, dark/light. Respect iOS safe areas and standalone display. A style pass comes after the features work. No branding work yet.
 

@@ -49,6 +49,7 @@
   --leading-tight: 1.15;
   --leading-normal: 1.45;
   --leading-none: 1;
+  --leading-normal-em: 1.45em;    /* one line box at --leading-normal */
 
   /* Shape */
   --radius: 12px;
@@ -81,9 +82,22 @@
   --note-lines: 2;               /* note lines under a photo tile */
   --note-lines-row: 3;           /* note lines in a text-only row */
 
+  /* FAB + quick-log menu */
+  --fab-size: 3.5rem;
+  --menu-min-width: 13rem;
+  --fab-open-rotate: 45deg;      /* "+" turns into "x" while the menu is open */
+  --shadow-floating: 0 6px 20px rgb(0 0 0 / 0.35);
+
+  /* Home timeline */
+  --timeline-time-width: 4.5rem; /* fits "12:45 PM" at --text-sm */
+  --timeline-rail: 1.5rem;
+  --timeline-dot: 0.75rem;
+  --timeline-line: 2px;
+  --thumb-sm: 3.5rem;
+
   /* Elevation / layering */
   --z-tabbar: 10;
-  --z-hint: 20;
+  --z-fab: 15;
   --shadow-raised: 0 -1px 0 var(--border);
 
   /* Motion */
@@ -104,6 +118,7 @@
   --danger: #dc2626;
   --success: #15803d;
   --overlay: rgb(15 23 42 / 0.4);
+  --shadow-floating: 0 6px 20px rgb(15 23 42 / 0.18);
 
   /* --bg-elevated is white in light mode, same as cards, so the ring track
      would vanish against them: use the border colour as the groove. */

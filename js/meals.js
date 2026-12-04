@@ -1,9 +1,18 @@
 // Meal data: slots, default slot by time of day, and IndexedDB access.
-// No DOM here; js/diary.js owns the UI.
+// No DOM here; js/meal-sheet.js, js/diary.js and js/home.js own the UI.
+//
+// Every successful save or delete dispatches MEALS_CHANGED on window, so
+// whichever view is showing can refresh, wherever the change came from.
 //
 // Record: { id, takenAt (epoch ms), slot, note?, photoBlob?, thumbBlob? }
 // At least one of note / photoBlob is present (enforced by the UI).
-import { STORES, get, put, remove, getPageByIndex } from './db.js';
+import { STORES, get, put, remove, getAllByIndex, getPageByIndex } from './db.js';
+
+export const MEALS_CHANGED = 'meals-changed';
+
+function notifyChanged(detail) {
+  window.dispatchEvent(new CustomEvent(MEALS_CHANGED, { detail }));
+}
 
 export const SLOTS = Object.freeze([
   { id: 'breakfast', label: 'Breakfast' },
@@ -33,12 +42,20 @@ export function getMeal(id) {
   return get(STORES.meals, id);
 }
 
-export function saveMeal(record) {
-  return put(STORES.meals, record);
+export async function saveMeal(record) {
+  const key = await put(STORES.meals, record);
+  notifyChanged({ action: 'save', id: record.id });
+  return key;
 }
 
-export function deleteMeal(id) {
-  return remove(STORES.meals, id);
+export async function deleteMeal(id) {
+  await remove(STORES.meals, id);
+  notifyChanged({ action: 'delete', id });
+}
+
+// Meals with startMs <= takenAt < endMs, oldest first.
+export function listMealsInRange(startMs, endMs) {
+  return getAllByIndex(STORES.meals, 'takenAt', IDBKeyRange.bound(startMs, endMs, false, true));
 }
 
 // Newest first: up to `limit` meals with takenAt <= upper (inclusive, so the

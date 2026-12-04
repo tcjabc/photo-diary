@@ -8,6 +8,9 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [ ] In-app eating window open/closed indicator (no notifications on iOS)
 - [x] Photo meal entry: iOS-reliable file input capture, resize on save, timestamp, optional note, meal slot
 - [x] Day-grouped grid/archive view
+- [x] Home ("My day") screen: Fast card placeholder, Today/Yesterday timeline built from entry sources, link to the full diary
+- [x] Quick-log FAB (Home and Diary): Log meal; Log workout and Start fast shown as "Soon"
+- [x] App version in Settings (`js/version.js`), Check for updates, "Update ready, tap to reload"
 - [ ] Quick workout log (date, name, optional minutes, optional note)
 - [ ] Backups: persistent storage request, one-tap zip + share sheet to Files/iCloud, 7-day in-app reminder, restore/import
 
@@ -31,6 +34,8 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Photos: stored as two re-encoded JPEGs, 1600px @ 0.8 (photoBlob) + 360px @ 0.7 (thumbBlob); the original file is never stored
 - Meal entry: photo OR note required, everything else optional; slots Breakfast / Lunch / Dinner / Snack pre-selected by time
 - Camera: two buttons, "Take photo" (capture) and "Choose photo" (library)
+- Navigation: tab bar Home / Diary / Settings; Home is the default; adding things goes through the FAB (no per-view Add buttons)
+- Versioning: one `APP_VERSION` (`YYYY.MM.DD-N`) in `js/version.js`, shared by the page and the service worker; updates wait for a tap instead of auto-activating
 
 ## Open questions
 - None open for meal entries (resize target decided: 1600px / JPEG 0.8)

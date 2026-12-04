@@ -65,7 +65,7 @@
 
 ## Gotchas
 
-- **Bump `VERSION` in `sw.js` on every deploy that changes a shell file.** It's cache-first, so without a bump installed iPhones keep the old JS/CSS. During local testing, unregister the SW and clear caches after edits, or the old files keep being served.
+- **Bump `js/version.js` (`APP_VERSION`) on every deploy that changes a shell file** (replaced the old `VERSION` constant in `sw.js` in handoff 03). It's cache-first, so without a bump installed iPhones keep the old JS/CSS. During local testing, unregister the SW and clear caches after edits, or the old files keep being served.
 - **Blob URLs:**
   - Thumbnails get a URL only when an IntersectionObserver sees them near the viewport (300px margin).
   - All list URLs are revoked on every re-render and when leaving the Diary tab, which also empties the list.

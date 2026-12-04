@@ -40,24 +40,47 @@
 <body>
 
 <main class="app-main">
-  <section data-view="fast" aria-labelledby="fast-title">
-    <h1 id="fast-title">Fast</h1>
-    <div id="fast-ring"></div>
-    <p class="placeholder">Fasting timer coming next.</p>
+  <!-- In the page flow (top of main) so it never covers the FAB or lists. -->
+  <aside class="install-hint" id="install-hint" role="status" hidden>
+    <p class="install-hint-text">
+      <strong>Install Photo Diary</strong>
+      In Safari, tap Share, then “Add to Home Screen”. Safari can clear data
+      for sites used in a browser tab.
+    </p>
+    <button type="button" class="icon-button" data-dismiss aria-label="Dismiss install hint">×</button>
+  </aside>
+
+  <section data-view="home" aria-labelledby="home-title">
+    <h1 id="home-title">My day</h1>
+
+    <!-- Fast card: placeholder. The fasting timer renders into #home-fast-body. -->
+    <section class="home-section card home-fast" id="home-fast" aria-labelledby="home-fast-title">
+      <h2 id="home-fast-title">Fast</h2>
+      <div id="home-fast-body">
+        <p class="placeholder">Fasting timer coming soon</p>
+      </div>
+    </section>
+
+    <section class="home-section" aria-labelledby="home-today-title">
+      <h2 id="home-today-title">Today</h2>
+      <ol class="timeline" id="home-today"></ol>
+      <p class="card placeholder" id="home-today-empty" hidden>Nothing logged today</p>
+    </section>
+
+    <section class="home-section" id="home-yesterday-section" aria-labelledby="home-yesterday-title" hidden>
+      <h2 id="home-yesterday-title">Yesterday</h2>
+      <ol class="timeline" id="home-yesterday"></ol>
+    </section>
+
+    <a class="view-link" href="#diary">View full diary</a>
   </section>
 
   <section data-view="diary" aria-labelledby="diary-title" hidden>
     <header class="view-header">
       <h1 id="diary-title">Diary</h1>
-      <button type="button" class="primary" id="meal-add">Add meal</button>
     </header>
     <div id="meal-list"></div>
     <button type="button" class="load-more" id="meal-load-more" hidden>Show older</button>
-  </section>
-
-  <section data-view="workout" aria-labelledby="workout-title" hidden>
-    <h1 id="workout-title">Workout</h1>
-    <div class="card placeholder">Quick workout log coming soon.</div>
   </section>
 
   <section data-view="settings" aria-labelledby="settings-title" hidden>
@@ -83,20 +106,45 @@
 
     <h2>Data</h2>
     <div class="card placeholder">Backup and restore coming soon.</div>
+
+    <h2>About</h2>
+    <ul class="settings-list">
+      <li class="settings-row">
+        <span id="app-version">Version</span>
+        <span class="update-status" id="update-status" role="status" aria-live="polite"></span>
+      </li>
+      <li class="settings-row">
+        <span>Updates</span>
+        <button type="button" class="compact" id="update-check">Check for updates</button>
+      </li>
+    </ul>
   </section>
 </main>
 
-<aside class="install-hint" id="install-hint" role="status" hidden>
-  <p class="install-hint-text">
-    <strong>Install Photo Diary</strong>
-    In Safari, tap Share, then “Add to Home Screen”. Safari can clear data
-    for sites used in a browser tab.
-  </p>
-  <button type="button" class="icon-button" data-dismiss aria-label="Dismiss install hint">×</button>
-</aside>
+<!-- Quick-log FAB (Home and Diary). The menu opens above the button. -->
+<div class="fab-wrap" id="fab-wrap" hidden>
+  <ul class="fab-menu" id="fab-menu" role="menu" aria-label="Quick log" hidden>
+    <li role="none">
+      <button type="button" class="fab-menu-item" role="menuitem" data-action="log-meal">Log meal</button>
+    </li>
+    <li role="none">
+      <button type="button" class="fab-menu-item" role="menuitem" data-action="log-workout" aria-disabled="true">
+        Log workout <span class="badge">Soon</span>
+      </button>
+    </li>
+    <li role="none">
+      <button type="button" class="fab-menu-item" role="menuitem" data-action="start-fast" aria-disabled="true">
+        Start fast <span class="badge">Soon</span>
+      </button>
+    </li>
+  </ul>
+  <button type="button" class="fab" id="fab" aria-label="Quick log" aria-haspopup="menu" aria-expanded="false" aria-controls="fab-menu">
+    <svg class="fab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</div>
 
-<!-- Add/edit meal sheet. Lives outside <main> so it can open even while
-     the Diary section is hidden (draft restore on load). -->
+<!-- Add/edit meal sheet (js/meal-sheet.js). Outside <main> so it opens
+     from any view: FAB, Home timeline, Diary, draft restore on load. -->
 <dialog class="sheet" id="meal-sheet" aria-labelledby="meal-sheet-title">
   <form class="sheet-body" id="meal-form" method="dialog" novalidate>
     <header class="sheet-header">
@@ -146,17 +194,13 @@
 </dialog>
 
 <nav class="tabbar" aria-label="Sections">
-  <a class="tab" href="#fast" data-tab="fast">
-    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M10 2h4"/></svg>
-    <span>Fast</span>
+  <a class="tab" href="#home" data-tab="home">
+    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>
+    <span>Home</span>
   </a>
   <a class="tab" href="#diary" data-tab="diary">
     <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
     <span>Diary</span>
-  </a>
-  <a class="tab" href="#workout" data-tab="workout">
-    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>
-    <span>Workout</span>
   </a>
   <a class="tab" href="#settings" data-tab="settings">
     <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
@@ -164,6 +208,8 @@
   </a>
 </nav>
 
+<!-- Classic script before the modules: sets self.APP_VERSION (shared with sw.js). -->
+<script src="./js/version.js"></script>
 <script type="module" src="./js/app.js"></script>
 <script type="module" src="./js/sw-register.js"></script>
 </body>

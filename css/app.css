@@ -64,7 +64,8 @@ a {
   margin: 0 auto;
   padding-top: calc(var(--space-4) + env(safe-area-inset-top));
   padding-right: calc(var(--space-4) + env(safe-area-inset-right));
-  padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-6));
+  /* Room for the tab bar and the FAB above it, so the last item can scroll clear. */
+  padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--fab-size) + var(--space-8));
   padding-left: calc(var(--space-4) + env(safe-area-inset-left));
 }
 
@@ -77,7 +78,8 @@ a {
   bottom: 0;
   z-index: var(--z-tabbar);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   min-height: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
@@ -280,14 +282,10 @@ button:disabled {
 
 /* --- Install hint ----------------------------------------------------------- */
 
+/* In the page flow at the top of <main>, so it never covers the list,
+   the FAB or the tab bar. */
 .install-hint {
-  position: fixed;
-  z-index: var(--z-hint);
-  left: calc(var(--space-3) + env(safe-area-inset-left));
-  right: calc(var(--space-3) + env(safe-area-inset-right));
-  bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-3));
-  max-width: var(--content-max);
-  margin: 0 auto;
+  margin-bottom: var(--space-4);
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
@@ -374,7 +372,9 @@ button:disabled {
 
 .input {
   display: block;
+  box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
   min-height: var(--tap-target);
   padding: var(--space-2) var(--space-3);
@@ -387,8 +387,22 @@ button:disabled {
   text-align: left;
 }
 
-/* iOS centres date/time values by default. */
+/* Date/time inputs: iOS gives them an intrinsic width that ignores
+   width: 100% and pushes past the container. Dropping the native
+   appearance makes them size like any other input; the picker still opens
+   on tap. */
+input.input[type="date"],
+input.input[type="time"],
+input.input[type="datetime-local"] {
+  -webkit-appearance: none;
+  appearance: none;
+  overflow: hidden;
+}
+
+/* iOS centres date/time values by default and can collapse the empty
+   value's height. */
 .input::-webkit-date-and-time-value {
+  min-height: var(--leading-normal-em);
   text-align: left;
 }
 
@@ -596,4 +610,230 @@ textarea.input {
 .load-more {
   width: 100%;
   margin-top: var(--space-6);
+}
+
+/* --- Home ("My day") ------------------------------------------------------------- */
+
+.home-section + .home-section {
+  margin-top: var(--space-6);
+}
+
+.home-section h2 {
+  margin-top: 0;
+}
+
+/* Fast card: placeholder today; the fasting timer fills #home-fast-body. */
+.home-fast h2 {
+  margin: 0 0 var(--space-2);
+}
+
+.home-fast .placeholder {
+  margin: 0;
+  text-align: left;
+}
+
+.view-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-target);
+  margin-top: var(--space-6);
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+}
+
+/* --- Timeline: time | dot on a vertical line | card ------------------------------ */
+
+.timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The vertical line runs through the centre of the dot column. */
+.timeline::before {
+  content: "";
+  position: absolute;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  left: calc(var(--timeline-time-width) + (var(--timeline-rail) - var(--timeline-line)) / 2);
+  width: var(--timeline-line);
+  background: var(--border);
+}
+
+.timeline-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--timeline-time-width) var(--timeline-rail) minmax(0, 1fr);
+  align-items: start;
+}
+
+.timeline-time {
+  padding-top: var(--space-3);
+  padding-right: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.timeline-dot {
+  justify-self: center;
+  width: var(--timeline-dot);
+  height: var(--timeline-dot);
+  margin-top: calc(var(--space-3) + (var(--text-sm) * var(--leading-normal) - var(--timeline-dot)) / 2);
+  border: var(--timeline-line) solid var(--bg);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-sizing: content-box;
+}
+
+/* Cards are buttons (tap to edit): reset the base button look. */
+.timeline-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap-target);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-weight: normal;
+  text-align: left;
+}
+
+.timeline-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.timeline-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--note-lines);
+  line-clamp: var(--note-lines);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.timeline-thumb {
+  flex: none;
+  width: var(--thumb-sm);
+  height: var(--thumb-sm);
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+/* --- FAB + quick-log menu ---------------------------------------------------------- */
+
+.fab-wrap {
+  position: fixed;
+  z-index: var(--z-fab);
+  right: calc(var(--space-4) + env(safe-area-inset-right));
+  bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--space-4));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.fab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--fab-size);
+  height: var(--fab-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: var(--shadow-floating);
+  color: var(--on-accent);
+}
+
+.fab-icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  transition: transform var(--duration-fast) ease;
+}
+
+.fab[aria-expanded="true"] .fab-icon {
+  transform: rotate(var(--fab-open-rotate));
+}
+
+.fab-menu {
+  min-width: var(--menu-min-width);
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-floating);
+}
+
+.fab-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap-target);
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-align: left;
+}
+
+.fab-menu-item[aria-disabled="true"] {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.badge {
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+/* --- Settings: version / updates ------------------------------------------------- */
+
+.update-status {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.update-status .link-button {
+  padding: 0;
+  color: var(--accent);
+  font-weight: var(--weight-bold);
+}
+
+.settings-row button.compact {
+  min-height: var(--tap-target);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
 }

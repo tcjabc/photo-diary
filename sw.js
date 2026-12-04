@@ -1,11 +1,18 @@
 // Service worker: cache-first app shell, no runtime caching.
 //
-// BUMP VERSION whenever any file in APP_SHELL changes (or is added/removed).
-// The new worker installs a fresh cache, activates, and deletes old ones.
-// Without a bump, installed copies keep serving the old files.
-const VERSION = 'v2';
+// The cache name comes from APP_VERSION in js/version.js. BUMP js/version.js
+// whenever any file in APP_SHELL changes (or is added/removed). The browser
+// byte-compares imported scripts during its update check, so changing
+// version.js alone installs a new worker with a fresh cache.
+//
+// Updates: a new worker installs and then WAITS (no automatic skipWaiting).
+// Settings shows "Update ready, tap to reload", which posts SKIP_WAITING;
+// the page reloads once on controllerchange. A waiting worker also takes
+// over by itself once every window of the app is closed.
+importScripts('./js/version.js');
+
 const CACHE_PREFIX = 'photo-diary-';
-const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
+const CACHE_NAME = `${CACHE_PREFIX}${self.APP_VERSION}`;
 
 // Every file the app needs to run offline. Paths are relative to this file,
 // so the app works at any base path (e.g. /photo-diary/ on GitHub Pages).
@@ -15,17 +22,24 @@ const APP_SHELL = [
   './manifest.json',
   './css/tokens.css',
   './css/app.css',
+  './js/version.js',
   './js/app.js',
   './js/db.js',
   './js/diary.js',
+  './js/entries.js',
+  './js/fab.js',
+  './js/home.js',
   './js/image.js',
   './js/install-hint.js',
+  './js/meal-sheet.js',
   './js/meals.js',
   './js/ring.js',
   './js/settings.js',
   './js/sw-register.js',
   './js/theme.js',
+  './js/thumbs.js',
   './js/time.js',
+  './js/updates.js',
   './icons/apple-touch-icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -35,10 +49,9 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    // cache: 'reload' skips the HTTP cache so a new VERSION never captures
+    // cache: 'reload' skips the HTTP cache so a new version never captures
     // stale copies (GitHub Pages sends max-age=600).
     await cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' })));
-    await self.skipWaiting();
   })());
 });
 
@@ -52,6 +65,11 @@ self.addEventListener('activate', (event) => {
     );
     await self.clients.claim();
   })());
+});
+
+// "Update ready, tap to reload" in Settings.
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {

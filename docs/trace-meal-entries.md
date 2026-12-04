@@ -10,7 +10,7 @@
 - **The view system is a hash switcher with a fixed list of views.** A hash that isn't in the list (for example `#diary/new`) silently falls back to **Fast**. So use a `<dialog>` sheet for "add entry", not a sub-route.
 - **CSS has no form styles at all.** There are no `input`, `textarea`, `select` or `label` rules, and no grid, sheet or segmented control. `app.css` uses tokens only (confirmed below).
 - **`time.js` only has `todayString()` (today only) and `formatHMS()`.** Day grouping needs new helpers: a date key for any timestamp, a day's time range, time formatting and day headings.
-- **Adding a JS/CSS file under `js/` or `css/` needs no workflow change,** because `pages.yml` copies those folders whole. It does need an `APP_SHELL` entry and a `VERSION` bump in `sw.js`. A CSS file also needs a `<link>` in `index.html`.
+- **Adding a JS/CSS file under `js/` or `css/` needs no workflow change,** because `pages.yml` copies those folders whole. It does need an `APP_SHELL` entry and a bump of `APP_VERSION` in `js/version.js` (since handoff 03; this trace predates it and said "`VERSION` in `sw.js`"). A CSS file also needs a `<link>` in `index.html`.
 - **Nothing in the current code blocks storing Blobs in IndexedDB, `blob:` object URLs, or `<input type="file">`.** The main risk is **memory**: drawing a grid from 1600px `photoBlob`s. A small thumbnail Blob per meal would fix that, but it's a data-model change (see Questions).
 
 ---
@@ -149,7 +149,7 @@ Grouping happens at render time from `takenAt`. The meal record stores no date s
 ## 5. Adding a new JS/CSS file: exact checklist
 
 1. **`sw.js` `APP_SHELL` (`:12-30`):** add `'./js/<new>.js'` or `'./css/<new>.css'`. A file missing here won't work offline. If a module it imports isn't cached, the import fails offline and the module never runs.
-2. **`sw.js` `VERSION` (`:6`):** change `'v1'` to `'v2'`. Bump it on **every** deploy that changes any shell file, not just when adding one. If you don't, installed iPhones keep serving the old cached files: navigations and shell assets are cache-first (`:64-72`).
+2. **`sw.js` `VERSION` (`:6`):** change `'v1'` to `'v2'`. Bump it on **every** deploy that changes any shell file, not just when adding one. *(Superseded in handoff 03: the version now lives in `js/version.js` as `APP_VERSION`; bump that file only.)* If you don't, installed iPhones keep serving the old cached files: navigations and shell assets are cache-first (`:64-72`).
 3. **`index.html`:**
    - A new **CSS** file needs a `<link rel="stylesheet" href="./css/<new>.css">` after `app.css` (`:37-38`), or a rule added to the existing files.
    - A new **JS** module needs nothing here if it's imported from `app.js`. Only `app.js` and `sw-register.js` are loaded directly (`:113-114`).
