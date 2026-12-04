@@ -22,12 +22,17 @@
 // here; with none running, one that started more than 48 h before the
 // import is imported as ended at the backup's export time. Every rule
 // that changes what is imported adds a line to the summary.
+//
+// Workouts: records that don't match the workout shape (isValidWorkoutRecord
+// in js/workouts.js) are skipped and counted in the summary; the rest merge
+// by id like meals.
 import { STORES, getAllKeys, addMany } from './db.js';
 import { notifyMealsChanged } from './meals.js';
 import {
   isValidFastRecord, isCompleted, getActiveFast, importFasts, notifyFastsChanged, protocolLabel,
 } from './fasts.js';
 import { formatDateTime } from './time.js';
+import { isValidWorkoutRecord, notifyWorkoutsChanged } from './workouts.js';
 import { BACKUP_APP, BACKUP_FORMAT_VERSION, PLAIN_STORES, MEAL_BATCH, loadZipLibrary } from './backup.js';
 
 // An error whose message is meant for the user.
@@ -215,11 +220,20 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
   }
   if (!data.stores || typeof data.stores !== 'object') throw new BackupError(DAMAGED);
 
-  // Records per store, de-duplicated by id (first one wins).
+  // Records per store, de-duplicated by id (first one wins). Invalid
+  // workouts are dropped here (and reported); a bad record in any other
+  // store means a damaged backup.
   const records = {};
+  let invalidWorkouts = 0;
   for (const name of ALL_STORES) {
-    const list = data.stores[name] ?? [];
-    if (!Array.isArray(list) || !list.every(isRecord)) throw new BackupError(DAMAGED);
+    let list = data.stores[name] ?? [];
+    if (!Array.isArray(list)) throw new BackupError(DAMAGED);
+    if (name === STORES.workouts) {
+      const valid = list.filter(isValidWorkoutRecord);
+      invalidWorkouts = list.length - valid.length;
+      list = valid;
+    }
+    if (!list.every(isRecord)) throw new BackupError(DAMAGED);
     const seen = new Set();
     records[name] = list.filter((r) => !seen.has(r.id) && seen.add(r.id));
   }
@@ -261,7 +275,13 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
     if (name === STORES.fasts) {
       ({ fresh, notes } = await planFasts(fresh, { exportedAtMs, now: Date.now() }));
     }
-    perStore[name] = { total: records[name].length, new: fresh.length, fresh };
+    const invalid = name === STORES.workouts ? invalidWorkouts : 0;
+    perStore[name] = { total: records[name].length + invalid, new: fresh.length, fresh };
+  }
+  if (invalidWorkouts) {
+    notes.push(invalidWorkouts === 1
+      ? "1 workout is missing a title or time, or has an invalid value, and won't be imported."
+      : `${invalidWorkouts} workouts are missing a title or time, or have invalid values, and won't be imported.`);
   }
 
   return {
@@ -304,6 +324,7 @@ export async function importBackup(plan, { onProgress = () => {} } = {}) {
     if (Object.values(added).some((n) => n > 0)) {
       notifyMealsChanged({ action: 'import' });
       notifyFastsChanged({ action: 'import' });
+      notifyWorkoutsChanged({ action: 'import' });
     }
   };
 

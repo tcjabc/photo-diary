@@ -1,6 +1,6 @@
 // Floating "+" button with a quick-log menu (Home and Diary; hidden on
-// Settings). Menu items: Log meal (opens the shared meal sheet), Log
-// workout (disabled, "Soon") and Start fast / End fast (the fast sheet).
+// Settings). Menu items: Log meal (the meal sheet), Log workout (the
+// workout sheet) and Start fast / End fast (the fast sheet).
 // Labels that depend on state (LABELS) are refreshed every time the menu
 // opens: first from the cached active fast, then from IndexedDB.
 //
@@ -8,12 +8,14 @@
 // FAB), or leaving to a view without the FAB.
 import { openNewMeal } from './meal-sheet.js';
 import { openFastAction } from './fast-sheet.js';
+import { openNewWorkout } from './workout-sheet.js';
 import { peekActiveFast, getActiveFast } from './fasts.js';
 
 const VIEWS_WITH_FAB = new Set(['home', 'diary']);
 
 const ACTIONS = {
   'log-meal': openNewMeal,
+  'log-workout': openNewWorkout,
   fast: openFastAction,
 };
 

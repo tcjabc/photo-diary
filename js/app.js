@@ -7,6 +7,7 @@ import { initTheme } from './theme.js';
 import { initInstallHint } from './install-hint.js';
 import { initMealSheet } from './meal-sheet.js';
 import { initFastSheet } from './fast-sheet.js';
+import { initWorkoutSheet } from './workout-sheet.js';
 import { initFastCard } from './fast-card.js';
 import { initFastSettings } from './fast-settings.js';
 import { initDiary } from './diary.js';
@@ -43,6 +44,7 @@ initTheme();
 initInstallHint();
 initMealSheet();
 initFastSheet();
+initWorkoutSheet();
 // Feature modules before the first showView, so they hear the first
 // 'viewchange'.
 initDiary();

@@ -1,4 +1,4 @@
-// Diary tab: every entry (meals and ended fasts, from the shared entry
+// Diary tab: every entry (meals, workouts and ended fasts, from the shared entry
 // sources in js/entries.js), grouped by day, newest day first.
 //
 // - Loads by time window: the 14 calendar days ending on the day of the
@@ -6,14 +6,14 @@
 //   next older entry (so empty stretches are skipped). Each window is one
 //   listEntries(start, end) call.
 // - Photo meals are grid tiles; entries without a photo (text meals,
-//   fasts) are full-width rows.
+//   workouts, fasts) are full-width rows.
 // - Thumbnails go through a shared lazy loader (js/thumbs.js): blob URLs
 //   only near the viewport, all revoked on re-render and when the tab is
 //   left (the list DOM is emptied then too).
 // - Tapping an entry opens its sheet via openEntry(). Adding is done from
 //   the FAB. Any entry change event reloads the loaded range if showing.
 import { listEntries, latestEntryBefore, openEntry, ENTRY_CHANGE_EVENTS } from './entries.js';
-import { entryText, joinMeta } from './entry-text.js';
+import { entryText, entryLabel } from './entry-text.js';
 import { createThumbLoader } from './thumbs.js';
 import { dateKey, formatDayHeading } from './time.js';
 
@@ -163,8 +163,8 @@ function entryCard(entry) {
     card.classList.add('is-text');
   }
 
-  card.append(entryText({ title: entry.title, meta, chip: entry.chip, details: entry.details }));
-  card.setAttribute('aria-label', `Edit ${entry.title}, ${joinMeta(meta, entry.chip)}${entry.thumbBlob ? ', with photo' : ''}`);
+  card.append(entryText({ ...entry, meta }));
+  card.setAttribute('aria-label', entryLabel(entry, { meta }));
   return card;
 }
 

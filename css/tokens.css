@@ -88,7 +88,7 @@
   --title-lines: 2;              /* entry title lines on cards */
   --details-lines: 1;            /* entry details lines on cards */
 
-  /* Step rating (feeling; later workout effort) */
+  /* Step rating (meal feeling, workout effort) */
   --rating-step-size: var(--tap-target);
 
   /* FAB + quick-log menu */

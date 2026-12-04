@@ -10,7 +10,8 @@
 // Stores (data model in CLAUDE.md):
 //   fasts:    { id, startedAt, endedAt|null, protocolMinutes, completed }
 //   meals:    { id, takenAt, slot, title?, feeling?, note?, photoBlob?, thumbBlob?, aiAnalysis?, fastId? }
-//   workouts: { id, date, name, durationMin?, note? }
+//   workouts: { id, takenAt, title, durationMin?, effort?, note? } (the 'date'
+//             index is from the first sketch and unused; see js/workouts.js)
 //   weighIns: { id, date, kg }
 //   rules:    { id, weekStart, text }
 

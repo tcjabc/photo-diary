@@ -1,18 +1,19 @@
 // Timeline entry sources, shared by Home (Today/Yesterday) and Diary.
 //
 // Each source turns one kind of record into common entries:
-//   { type, id, at (epoch ms), title, meta, metaWithTime, chip|null,
+//   { type, id, at (epoch ms), title, kind, meta, metaWithTime, chips,
 //     details, thumbBlob|null }
 // (title = main text, meta = secondary text without the entry's time,
 // for the Home timeline whose rail shows the time; metaWithTime = the same
-// for lists without a rail (Diary); chip = small label such as a feeling;
-// details = one truncated line; rendered by js/entry-text.js).
+// for lists without a rail (Diary); kind = a small type label ('' for
+// meals, the default type); chips = small labels such as a feeling or a
+// duration; details = one truncated line; rendered by js/entry-text.js).
 //
 // A source has: type, changeEvent (window event meaning "changed"),
 // list(startMs, endMs) (entries with startMs <= at < endMs),
 // latestBefore(ms) (the latest `at` < ms, or null; Diary paging) and
-// open(id) (the edit sheet). To add workouts, add one object to SOURCES;
-// Home and Diary need no change.
+// open(id) (the edit sheet). A new entry type is one more object in
+// SOURCES; Home and Diary need no change.
 //
 // Ended fasts sit at their endedAt; the running fast is only on the Home
 // fast card.
@@ -20,6 +21,10 @@ import { describeMeal, listMealsInRange, latestMealBefore, MEALS_CHANGED } from 
 import { describeFast, listEndedFastsInRange, latestEndedFastBefore, FASTS_CHANGED } from './fasts.js';
 import { openMealForEdit } from './meal-sheet.js';
 import { openFastForEdit } from './fast-sheet.js';
+import {
+  describeWorkout, listWorkoutsInRange, latestWorkoutBefore, WORKOUTS_CHANGED,
+} from './workouts.js';
+import { openWorkoutForEdit } from './workout-sheet.js';
 import { joinMeta } from './entry-text.js';
 import { formatTime } from './time.js';
 
@@ -36,9 +41,10 @@ const SOURCES = [
           id: m.id,
           at: m.takenAt,
           title,
+          kind: '',
           meta: slot ?? '',
           metaWithTime: joinMeta(slot, formatTime(m.takenAt)),
-          chip: feeling,
+          chips: feeling ? [feeling] : [],
           details,
           thumbBlob: m.thumbBlob ?? m.photoBlob ?? null,
         };
@@ -61,9 +67,10 @@ const SOURCES = [
           id: f.id,
           at: f.endedAt,
           title,
+          kind: '',
           meta: protocol,
           metaWithTime: protocol, // the start/end times are the details line
-          chip: outcome,
+          chips: [outcome],
           details: times,
           thumbBlob: null,
         };
@@ -74,7 +81,32 @@ const SOURCES = [
       openFastForEdit(id);
     },
   },
-  // { type: 'workout', changeEvent: 'workouts-changed', list(), latestBefore(), open() },
+  {
+    type: 'workout',
+    changeEvent: WORKOUTS_CHANGED,
+    async list(startMs, endMs) {
+      const workouts = await listWorkoutsInRange(startMs, endMs);
+      return workouts.map((w) => {
+        const { title, chips, details } = describeWorkout(w);
+        return {
+          type: 'workout',
+          id: w.id,
+          at: w.takenAt,
+          title,
+          kind: 'Workout',
+          meta: '',
+          metaWithTime: formatTime(w.takenAt),
+          chips,
+          details,
+          thumbBlob: null,
+        };
+      });
+    },
+    latestBefore: latestWorkoutBefore,
+    open(id) {
+      openWorkoutForEdit(id);
+    },
+  },
 ];
 
 // Window events that mean "entry data changed".

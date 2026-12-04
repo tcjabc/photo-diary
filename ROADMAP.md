@@ -10,10 +10,10 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Photo meal entry: iOS-reliable file input capture, resize on save, timestamp, optional note, meal slot
 - [x] Day-grouped grid/archive view
 - [x] Home ("My day") screen: Fast card placeholder, Today/Yesterday timeline built from entry sources, link to the full diary
-- [x] Quick-log FAB (Home and Diary): Log meal, Start fast / End fast; Log workout shown as "Soon"
+- [x] Quick-log FAB (Home and Diary): Log meal, Log workout, Start fast / End fast
 - [x] App version in Settings (`js/version.js`), Check for updates, "Update ready, tap to reload"
 - [x] Entry titles and feelings: meal title ("What did you have?"), optional "How did you feel?" 5-step rating, note relabelled "Details"; cards show the title, slot and time, a feeling chip and one details line
-- [ ] Quick workout log (date, name, optional minutes, optional note)
+- [x] Quick workout log: title, time, optional minutes, optional effort ("How did you feel?", Very easy … Very hard), optional details; in the Home timeline and Diary with a "Workout" label
 - [x] Backups: persistent storage request and status, zip + share sheet to Files/iCloud (download fallback), 7-day in-app reminder with 24 h snooze, merge-only restore/import
 
 ## v2
@@ -30,7 +30,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 
 ## Decisions
 - Repo name: photo-diary (public, tcjabc, GitHub Pages)
-- Workout log: quick note + duration only
+- Workout log: title (required), time, optional duration in whole minutes, optional effort 1-5 (`EFFORT_LABELS`), optional details; no photo; record `{ id, takenAt, title, durationMin?, effort?, note? }`; no DB version bump; invalid workout records are skipped on restore
 - Primary device: iPhone installed PWA
 - No notifications in v1 (iOS needs a push server)
 - Photos: stored as two re-encoded JPEGs, 1600px @ 0.8 (photoBlob) + 360px @ 0.7 (thumbBlob); the original file is never stored

@@ -23,6 +23,8 @@ const APP_SHELL = [
   './css/tokens.css',
   './css/app.css',
   './js/version.js',
+  './js/workout-sheet.js',
+  './js/workouts.js',
   './js/app.js',
   './js/backup.js',
   './js/backup-reminder.js',

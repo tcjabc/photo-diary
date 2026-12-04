@@ -12,6 +12,7 @@ import { STORES, countMatching } from './db.js';
 import { getSetting, setSetting } from './settings.js';
 import { MEALS_CHANGED } from './meals.js';
 import { FASTS_CHANGED } from './fasts.js';
+import { WORKOUTS_CHANGED } from './workouts.js';
 import { createBackup, countEntries, BACKUP_SAVED } from './backup.js';
 import { readBackup, importBackup, BackupError } from './restore.js';
 import { formatDateTime, formatRelative } from './time.js';
@@ -399,7 +400,7 @@ export function initBackupUi() {
     if (file) startRestore(file);
   });
 
-  for (const name of [MEALS_CHANGED, FASTS_CHANGED]) {
+  for (const name of [MEALS_CHANGED, FASTS_CHANGED, WORKOUTS_CHANGED]) {
     window.addEventListener(name, () => {
       if (active) renderCounts();
     });

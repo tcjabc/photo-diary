@@ -176,9 +176,7 @@
       <button type="button" class="fab-menu-item" role="menuitem" data-action="log-meal">Log meal</button>
     </li>
     <li role="none">
-      <button type="button" class="fab-menu-item" role="menuitem" data-action="log-workout" aria-disabled="true">
-        Log workout <span class="badge">Soon</span>
-      </button>
+      <button type="button" class="fab-menu-item" role="menuitem" data-action="log-workout">Log workout</button>
     </li>
     <li role="none">
       <button type="button" class="fab-menu-item" role="menuitem" data-action="fast">Start fast</button>
@@ -245,6 +243,50 @@
       <button type="button" class="danger" id="meal-delete" hidden>Delete</button>
       <button type="button" data-sheet-close>Cancel</button>
       <button type="submit" class="primary" id="meal-save" disabled>Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Add/edit workout sheet (js/workout-sheet.js). -->
+<dialog class="sheet" id="workout-sheet" aria-labelledby="workout-sheet-title">
+  <form class="sheet-body" id="workout-form" method="dialog" novalidate>
+    <header class="sheet-header">
+      <h2 class="sheet-title" id="workout-sheet-title">New workout</h2>
+      <button type="button" class="icon-button" data-sheet-close aria-label="Close" autofocus>×</button>
+    </header>
+
+    <div class="field">
+      <label class="field-label" for="workout-title">What did you do?</label>
+      <input class="input" type="text" id="workout-title" name="title" placeholder="e.g. Kettlebell swings" autocomplete="off" autocapitalize="sentences" enterkeyhint="done">
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="workout-time">Time</label>
+      <input class="input" type="datetime-local" id="workout-time" name="takenAt">
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="workout-duration">Duration (minutes)</label>
+      <input class="input input-narrow" type="number" id="workout-duration" name="durationMin" inputmode="numeric" min="1" max="1440" step="1" placeholder="Optional">
+      <p class="field-hint" id="workout-duration-hint" hidden></p>
+    </div>
+
+    <fieldset class="field">
+      <legend class="field-label" id="workout-effort-label">How did you feel?</legend>
+      <div id="workout-effort"></div>
+    </fieldset>
+
+    <div class="field">
+      <label class="field-label" for="workout-note">Details</label>
+      <textarea class="input" id="workout-note" name="note" rows="3" placeholder="Sets, reps, weight, route… (optional)"></textarea>
+    </div>
+
+    <p class="form-error" id="workout-error" role="alert" hidden></p>
+
+    <div class="button-row sheet-actions">
+      <button type="button" class="danger" id="workout-delete" hidden>Delete</button>
+      <button type="button" data-sheet-close>Cancel</button>
+      <button type="submit" class="primary" id="workout-save" disabled>Save</button>
     </div>
   </form>
 </dialog>

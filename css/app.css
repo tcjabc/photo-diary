@@ -837,6 +837,17 @@ textarea.input {
   background: var(--ring-complete);
 }
 
+/* Workouts: a hollow dot (shape, not only colour) next to the "Workout"
+   label on the card. */
+.timeline-workout .timeline-dot {
+  border-color: var(--text-muted);
+  background: var(--bg);
+}
+
+.entry-kind {
+  white-space: nowrap;
+}
+
 .view-link {
   display: flex;
   align-items: center;
