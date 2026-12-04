@@ -5,14 +5,19 @@
 //
 // - The sheet shows the full photo through one blob URL, revoked when the
 //   photo changes or the sheet closes.
-// - Draft safety: while the sheet is open, note/slot/time are mirrored to
+// - Fields: title ("What did you have?"), photo, slot, time, feeling
+//   rating (js/rating.js with FEELING_LABELS), details (stored as `note`).
+//   Save needs a title or a photo.
+// - Draft safety: while the sheet is open, title/slot/time/feeling/details
+//   are mirrored to
 //   sessionStorage. If iOS reloads the app (e.g. while the camera is open),
 //   the draft is restored and the sheet reopened on load, over whichever
 //   view is showing. A photo that was picked but not saved can't be
 //   restored (Blobs aren't in the draft); the sheet says so.
 import {
-  SLOTS, defaultSlotFor, getMeal, saveMeal, deleteMeal, requestPersistOnce,
+  SLOTS, FEELING_LABELS, defaultSlotFor, getMeal, saveMeal, deleteMeal, requestPersistOnce,
 } from './meals.js';
+import { mountRating } from './rating.js';
 import { processPhoto } from './image.js';
 import { toDateTimeLocal, fromDateTimeLocal } from './time.js';
 import { newId } from './db.js';
@@ -20,6 +25,7 @@ import { newId } from './db.js';
 const DRAFT_KEY = 'photo-diary.mealDraft';
 
 let els = null;
+let feeling = null;      // rating control, see initMealSheet()
 let sheet = null;        // per-open state, see openSheet()
 let sheetSession = 0;    // ignores photo results from a closed sheet
 
@@ -60,7 +66,7 @@ function currentTakenAt() {
 
 function canSave() {
   return !sheet.processing && !sheet.saving
-    && (Boolean(sheet.photoBlob) || els.note.value.trim() !== '');
+    && (Boolean(sheet.photoBlob) || els.mealTitle.value.trim() !== '');
 }
 
 function updateControls() {
@@ -96,6 +102,8 @@ function writeDraft() {
   const draft = {
     mode: sheet.mode,
     id: sheet.record?.id ?? null,
+    title: els.mealTitle.value,
+    feeling: feeling.value,
     note: els.note.value,
     slot: currentSlot(),
     slotTouched: sheet.slotTouched,
@@ -147,7 +155,9 @@ function openSheet({ mode, record = null, draft = null }) {
   };
 
   const takenAt = sheet.originalTakenAt;
-  els.title.textContent = mode === 'edit' ? 'Edit meal' : 'New meal';
+  els.heading.textContent = mode === 'edit' ? 'Edit meal' : 'New meal';
+  els.mealTitle.value = draft?.title ?? record?.title ?? '';
+  feeling.value = draft ? draft.feeling : record?.feeling;
   els.note.value = draft?.note ?? record?.note ?? '';
   els.time.value = toDateTimeLocal(takenAt);
   setSlot(draft?.slot ?? record?.slot ?? defaultSlotFor(takenAt));
@@ -176,6 +186,8 @@ function onSheetClosed() {
   sheet = null;
   els.preview.removeAttribute('src');
   els.preview.hidden = true;
+  els.mealTitle.value = '';
+  feeling.value = null;
   els.note.value = '';
   setError('');
   clearDraft();
@@ -228,6 +240,13 @@ async function onSave(event) {
   const record = sheet.mode === 'edit' ? { ...sheet.record } : { id: newId() };
   record.takenAt = currentTakenAt();
   record.slot = currentSlot();
+
+  const title = els.mealTitle.value.trim();
+  if (title) record.title = title;
+  else delete record.title;
+
+  if (feeling.value) record.feeling = feeling.value;
+  else delete record.feeling;
 
   const note = els.note.value.trim();
   if (note) record.note = note;
@@ -310,7 +329,9 @@ export function initMealSheet() {
   els = {
     dialog,
     form: document.getElementById('meal-form'),
-    title: document.getElementById('meal-sheet-title'),
+    heading: document.getElementById('meal-sheet-title'),
+    mealTitle: document.getElementById('meal-title'),
+    feeling: document.getElementById('meal-feeling'),
     preview: document.getElementById('meal-photo-preview'),
     photoStatus: document.getElementById('meal-photo-status'),
     removePhoto: document.getElementById('meal-photo-remove'),
@@ -325,6 +346,12 @@ export function initMealSheet() {
   };
 
   renderSlotControl();
+  feeling = mountRating(els.feeling, {
+    labels: FEELING_LABELS,
+    labelledBy: 'meal-feeling-label',
+    emptyText: 'Optional',
+    onChange: () => writeDraft(),
+  });
 
   els.form.addEventListener('submit', onSave);
   els.cameraInput.addEventListener('change', onPhotoPicked);
@@ -335,10 +362,19 @@ export function initMealSheet() {
     btn.addEventListener('click', closeSheet);
   }
 
-  els.note.addEventListener('input', () => {
+  els.mealTitle.addEventListener('input', () => {
     updateControls();
     writeDraft();
   });
+  // Return in the title closes the keyboard instead of submitting the form
+  // (the photo, slot and other fields may still be coming).
+  els.mealTitle.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      els.mealTitle.blur();
+    }
+  });
+  els.note.addEventListener('input', writeDraft);
   els.slots.addEventListener('change', () => {
     sheet.slotTouched = true;
     writeDraft();

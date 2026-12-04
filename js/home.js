@@ -9,6 +9,7 @@
 //   app comes back to the foreground (the day may have changed).
 import { listEntries, openEntry, ENTRY_CHANGE_EVENTS } from './entries.js';
 import { createThumbLoader } from './thumbs.js';
+import { entryText, joinMeta } from './entry-text.js';
 import { dateKey, dayRange, formatTime } from './time.js';
 
 let els = null;
@@ -83,21 +84,8 @@ function timelineItem(entry) {
   card.type = 'button';
   card.className = 'timeline-card';
   card.dataset.entryKey = key;
-  card.setAttribute('aria-label', `Edit ${entry.label}, ${time}${entry.note ? `: ${entry.note}` : ''}`);
-
-  const text = document.createElement('span');
-  text.className = 'timeline-text';
-  const label = document.createElement('span');
-  label.className = 'meal-slot';
-  label.textContent = entry.label;
-  text.append(label);
-  if (entry.note) {
-    const note = document.createElement('span');
-    note.className = 'timeline-note';
-    note.textContent = entry.note;
-    text.append(note);
-  }
-  card.append(text);
+  card.setAttribute('aria-label', `Edit ${entry.title}, ${joinMeta(entry.meta, time, entry.chip)}${entry.thumbBlob ? ', with photo' : ''}`);
+  card.append(entryText(entry));
 
   if (entry.thumbBlob) {
     const img = document.createElement('img');

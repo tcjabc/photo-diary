@@ -18,6 +18,7 @@ A zero-data-exit PWA: intermittent fasting timer, photo food diary, simple worko
 ## Principles
 - Offline-first. Every feature works in airplane mode except the optional AI check.
 - Minimal friction: no mandatory fields. A photo alone is a valid meal entry.
+- Logging prompts: a meal is logged by answering short questions, in this order: "What did you have?" (title), photo, meal slot, time, "How did you feel?" (optional 5-step rating), "Details" (optional). Save needs a title OR a photo; everything else is optional.
 - Estimates, not scores: AI output is editable text; weight is shown as a 7-day rolling average, never single readings.
 - Persist "window ends at HH:MM" style state as timestamps and recompute on open.
 
@@ -38,7 +39,10 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
 
 ## Data model (sketch)
 - fasts: id, startedAt, endedAt|null, protocolMinutes, completed
-- meals: id, takenAt (epoch ms), slot ('breakfast'|'lunch'|'dinner'|'snack'), note?, photoBlob?, thumbBlob?, aiAnalysis?, fastId? (at least one of note / photoBlob)
+- meals: id, takenAt (epoch ms), slot ('breakfast'|'lunch'|'dinner'|'snack'), title?, feeling? (integer 1-5), note? (shown as "Details"), photoBlob?, thumbBlob?, aiAnalysis?, fastId?
+  - New and edited meals have a title or a photo. Older entries may have only a note: lists show its first line as the title.
+  - Feeling labels live in one constant, `FEELING_LABELS` in `js/meals.js` (1 Hungry, 2 Slightly hungry, 3 Satisfied, 4 Full, 5 Bloated).
+  - title and feeling aren't indexed, so adding them needed no DB version bump.
 - workouts: id, date, name, durationMin?, note? (quick note + duration only)
 - weighIns: id, date, kg
 - rules: weekStart, text
@@ -54,6 +58,7 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
 - Home ("My day"): Fast card (placeholder; the fasting timer renders into `#home-fast-body`), then a Today timeline, a Yesterday section (hidden when empty) and a "View full diary" link. The timeline is built from entry sources in `js/entries.js` (meals today; workouts and completed fasts are added there as new sources).
 - Adding entries goes through the floating "+" (FAB, `js/fab.js`) on Home and Diary, not per-view Add buttons. Its menu holds Log meal, Log workout and Start fast; unbuilt items stay visible as disabled "Soon".
 - One shared add/edit sheet per entry type, outside `<main>` (meals: `js/meal-sheet.js`). Saving or deleting dispatches a change event (`meals-changed`) that every view listens to, so whatever is showing refreshes.
+- Shared building blocks: `js/rating.js` (`mountRating`, a reusable N-step rating; meals use it for feeling, a workout effort rating will reuse it with its own labels) and `js/entry-text.js` (card text: title, meta "Slot · time", chip, one details line), used by both Diary and the Home timeline.
 - The install hint sits at the top of `<main>` in the page flow, so it never covers the FAB or lists.
 
 ## Deploys and versioning

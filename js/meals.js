@@ -4,8 +4,14 @@
 // Every successful save or delete dispatches MEALS_CHANGED on window, so
 // whichever view is showing can refresh, wherever the change came from.
 //
-// Record: { id, takenAt (epoch ms), slot, note?, photoBlob?, thumbBlob? }
-// At least one of note / photoBlob is present (enforced by the UI).
+// Record: { id, takenAt (epoch ms), slot, title?, feeling? (1-5), note?,
+//           photoBlob?, thumbBlob? }
+// - title: "What did you have?"; note: the "Details" field (the stored name
+//   stays `note`). Both trimmed; absent when empty.
+// - New and edited meals have a title or a photo (enforced by the UI).
+//   Entries saved before titles existed may have only a note: describeMeal()
+//   shows its first line as the title.
+// - title and feeling aren't indexed, so no DB version bump was needed.
 import { STORES, get, put, remove, getAllByIndex, getPageByIndex } from './db.js';
 
 export const MEALS_CHANGED = 'meals-changed';
@@ -23,6 +29,35 @@ export const SLOTS = Object.freeze([
 
 export function slotLabel(id) {
   return SLOTS.find((s) => s.id === id)?.label ?? 'Meal';
+}
+
+// "How did you feel?" steps 1-5, in order. The only place this wording
+// lives: change it here. Stored as the integer `feeling` (index + 1).
+export const FEELING_LABELS = Object.freeze([
+  'Hungry',
+  'Slightly hungry',
+  'Satisfied',
+  'Full',
+  'Bloated',
+]);
+
+export function feelingLabel(value) {
+  return FEELING_LABELS[value - 1] ?? null;
+}
+
+// What a list card shows for a meal (Diary and Home):
+//   title   - the title; else the note's first line (older entries); else the slot
+//   slot    - slot label, or null when the title already is the slot label
+//   details - the note, only when a real title is the main text
+//   feeling - the feeling label, or null
+export function describeMeal(meal) {
+  const title = meal.title?.trim() ?? '';
+  const note = meal.note?.trim() ?? '';
+  const slot = slotLabel(meal.slot);
+  if (title) return { title, slot, details: note, feeling: feelingLabel(meal.feeling) };
+  const firstLine = note.split(/\r?\n/)[0].trim();
+  if (firstLine) return { title: firstLine, slot, details: '', feeling: feelingLabel(meal.feeling) };
+  return { title: slot, slot: null, details: '', feeling: feelingLabel(meal.feeling) };
 }
 
 // Pre-selected slot from the local time of `ms`:

@@ -1,11 +1,14 @@
 // Timeline entry sources for the Home view.
 //
 // Each source turns one kind of record into common timeline entries:
-//   { type, id, at (epoch ms), label, note, thumbBlob|null }
+//   { type, id, at (epoch ms), title, meta, chip|null, details, thumbBlob|null }
+// (title = main text, meta = secondary text, chip = small label such as a
+// feeling, details = one truncated line; rendered by js/entry-text.js).
+// The time is shown on the timeline rail, so meta leaves it out.
 // and knows how to open one for editing and which window event signals a
 // change. Today only meals exist. To add workouts or completed fasts later,
 // add one object to SOURCES (list/open/changeEvent); Home needs no change.
-import { slotLabel, listMealsInRange, MEALS_CHANGED } from './meals.js';
+import { describeMeal, listMealsInRange, MEALS_CHANGED } from './meals.js';
 import { openMealForEdit } from './meal-sheet.js';
 
 const SOURCES = [
@@ -14,14 +17,19 @@ const SOURCES = [
     changeEvent: MEALS_CHANGED,
     async list(startMs, endMs) {
       const meals = await listMealsInRange(startMs, endMs);
-      return meals.map((m) => ({
-        type: 'meal',
-        id: m.id,
-        at: m.takenAt,
-        label: slotLabel(m.slot),
-        note: m.note ?? '',
-        thumbBlob: m.thumbBlob ?? m.photoBlob ?? null,
-      }));
+      return meals.map((m) => {
+        const { title, slot, details, feeling } = describeMeal(m);
+        return {
+          type: 'meal',
+          id: m.id,
+          at: m.takenAt,
+          title,
+          meta: slot ?? '',
+          chip: feeling,
+          details,
+          thumbBlob: m.thumbBlob ?? m.photoBlob ?? null,
+        };
+      });
     },
     open(id) {
       openMealForEdit(id);

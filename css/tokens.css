@@ -79,8 +79,11 @@
 
   /* Diary */
   --grid-gap: var(--space-3);
-  --note-lines: 2;               /* note lines under a photo tile */
-  --note-lines-row: 3;           /* note lines in a text-only row */
+  --title-lines: 2;              /* entry title lines on cards */
+  --details-lines: 1;            /* entry details lines on cards */
+
+  /* Step rating (feeling; later workout effort) */
+  --rating-step-size: var(--tap-target);
 
   /* FAB + quick-log menu */
   --fab-size: 3.5rem;

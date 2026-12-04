@@ -7,8 +7,9 @@
 // - Tapping an entry opens the shared sheet (js/meal-sheet.js). Adding is
 //   done from the FAB (js/fab.js). Any save/delete dispatches
 //   MEALS_CHANGED, which reloads this list if it is showing.
-import { slotLabel, listMealsNewestFirst, MEALS_CHANGED } from './meals.js';
+import { describeMeal, listMealsNewestFirst, MEALS_CHANGED } from './meals.js';
 import { openMealForEdit } from './meal-sheet.js';
+import { entryText, joinMeta } from './entry-text.js';
 import { createThumbLoader } from './thumbs.js';
 import { dateKey, formatTime, formatDayHeading } from './time.js';
 
@@ -86,7 +87,7 @@ function renderList() {
   teardownList();
 
   if (loaded.length === 0) {
-    els.list.append(messageCard('No meals yet. Tap + to log a photo or a note.'));
+    els.list.append(messageCard('No meals yet. Tap + to log what you had.'));
     return;
   }
 
@@ -122,13 +123,14 @@ function mealCard(meal) {
   card.dataset.id = meal.id;
 
   const thumb = meal.thumbBlob || meal.photoBlob;
-  const label = slotLabel(meal.slot);
+  const { title, slot, details, feeling } = describeMeal(meal);
   const time = formatTime(meal.takenAt);
+  const meta = joinMeta(slot, time);
 
   if (thumb) {
     const img = document.createElement('img');
     img.className = 'meal-thumb';
-    img.alt = `${label} photo, ${time}`;
+    img.alt = '';
     img.decoding = 'async';
     card.append(img);
     thumbs.observe(img, thumb);
@@ -136,24 +138,8 @@ function mealCard(meal) {
     card.classList.add('is-text');
   }
 
-  const meta = document.createElement('span');
-  meta.className = 'meal-meta';
-  const slotEl = document.createElement('span');
-  slotEl.className = 'meal-slot';
-  slotEl.textContent = label;
-  const timeEl = document.createElement('span');
-  timeEl.textContent = time;
-  meta.append(slotEl, timeEl);
-  card.append(meta);
-
-  if (meal.note) {
-    const note = document.createElement('span');
-    note.className = 'meal-note';
-    note.textContent = meal.note;
-    card.append(note);
-  }
-
-  card.setAttribute('aria-label', `Edit ${label}, ${time}${meal.note ? `: ${meal.note}` : ''}`);
+  card.append(entryText({ title, meta, chip: feeling, details }));
+  card.setAttribute('aria-label', `Edit ${title}, ${joinMeta(meta, feeling)}${thumb ? ', with photo' : ''}`);
   return card;
 }
 
