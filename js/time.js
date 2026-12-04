@@ -81,3 +81,32 @@ export function formatHMS(ms, { ceil = false } = {}) {
   const s = totalSeconds % 60;
   return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
+
+// Date and time in the device's locale, e.g. "Fri 4 Dec 2026, 19:40".
+const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+
+export function formatDateTime(ms) {
+  return dateTimeFormat.format(ms);
+}
+
+// "just now", "5 minutes ago", "3 hours ago", "yesterday", "9 days ago".
+// Past times only; anything in the future reads as "just now".
+const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+
+export function formatRelative(ms, now = Date.now()) {
+  const seconds = Math.max(0, (now - ms) / 1000);
+  if (seconds < 60) return 'just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return relativeFormat.format(-minutes, 'minute');
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return relativeFormat.format(-hours, 'hour');
+  return relativeFormat.format(-Math.floor(hours / 24), 'day');
+}
+
+// Local "YYYY-MM-DD-HHMM" for file names.
+export function fileStamp(ms) {
+  const d = new Date(ms);
+  return `${dateKey(ms)}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+}

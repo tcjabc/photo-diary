@@ -27,10 +27,13 @@ A zero-data-exit PWA: intermittent fasting timer, photo food diary, simple worko
 - Hosting: public repo `tcjabc/photo-diary`, GitHub Pages via GitHub Actions. The repo must never contain personal data.
 
 ## Backups (low-friction, still zero-data-exit)
-- Request persistent storage (`navigator.storage.persist()`) on first meaningful use: done on the first meal save of each app load (result ignored).
-- One-tap "Back up" button: builds a bundle (JSON + images, zipped with a vendored library) and opens the share sheet via `navigator.share({files})`, so the user can save to Files / iCloud Drive. Fallback: normal download.
-- Gentle in-app reminder when the last backup is older than 7 days (shown on open, not a notification).
-- Import/restore from a bundle.
+- Persistent storage: requested on the first meal save of each app load (result ignored). Settings › Backup and restore shows "Protected" / "Not guaranteed" (`navigator.storage.persisted()`), usage from `estimate()`, and a Protect button that reports the real result (iOS may decline).
+- Zip library: fflate (MIT), vendored as `js/vendor/fflate.js` (the npm ESM browser build, byte-identical) with `js/vendor/fflate.LICENSE`. Loaded with `import()` only when a backup or restore starts; precached in `APP_SHELL`. Never load it from a CDN.
+- Back up is two taps, because iOS needs a fresh tap for `navigator.share()`: "Back up" builds the zip (with progress), then "Share backup (X MB)" calls `navigator.share({ files: [file] })` (files only, no title/text) after `canShare`. Without file sharing: a download link with the same file. `lastBackupAt` is set only when the share resolves or the download link is tapped; a cancelled share sheet (AbortError) changes nothing.
+- Format (formatVersion 1, spec in `docs/handoff/05-backups.md`): `photo-diary-backup-YYYY-MM-DD-HHMM.zip` with `data.json` (deflated) and `photos/<id>.jpg` / `thumbs/<id>.jpg` (stored). Meal records list `photo`/`thumb` paths instead of blobs. Settings in the backup are an allowlist (`BACKUP_SETTINGS_KEYS` in `js/backup.js`: theme, protocol); never add secrets to it.
+- Restore is merge-only: validate everything first (zip, data.json, app, formatVersion, record shapes, every image present with the right size, CRC-32 and JPEG start), show a summary (date, counts, new vs already present), then add new ids in batches of 25; existing ids are skipped, nothing is deleted or overwritten. Backup settings are ignored. Fires `meals-changed` so Home and Diary refresh.
+- Home reminder "Back up your diary": at least one entry and no backup in 7 days; × snoozes it for 24 h (`backupBannerSnoozedUntil`). In-app only, no notifications.
+- Modules: `js/backup.js` (build), `js/restore.js` (validate + import), `js/backup-ui.js` (Settings section), `js/backup-reminder.js` (Home banner).
 - Optionally encrypt the AI key with a passphrase (later, with the AI check).
 
 ## Reuse from the workout PWA (copy, don't link)
@@ -46,7 +49,7 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
 - workouts: id, date, name, durationMin?, note? (quick note + duration only)
 - weighIns: id, date, kg
 - rules: weekStart, text
-- settings: protocol, aiEndpoint, aiKey, theme, lastBackupAt
+- settings (localStorage, `js/settings.js`): protocol, theme, lastBackupAt, backupBannerSnoozedUntil, installHintDismissed; later aiEndpoint, aiKey (never in backups)
 
 ## Scope
 - v1: fast timer, photo entries, day grid, quick workout log, backup/restore.

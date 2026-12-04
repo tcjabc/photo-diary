@@ -13,7 +13,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] App version in Settings (`js/version.js`), Check for updates, "Update ready, tap to reload"
 - [x] Entry titles and feelings: meal title ("What did you have?"), optional "How did you feel?" 5-step rating, note relabelled "Details"; cards show the title, slot and time, a feeling chip and one details line
 - [ ] Quick workout log (date, name, optional minutes, optional note)
-- [ ] Backups: persistent storage request, one-tap zip + share sheet to Files/iCloud, 7-day in-app reminder, restore/import
+- [x] Backups: persistent storage request and status, zip + share sheet to Files/iCloud (download fallback), 7-day in-app reminder with 24 h snooze, merge-only restore/import
 
 ## v2
 - [ ] Weight entry + 7-day rolling average
@@ -37,6 +37,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Feeling: 1 Hungry, 2 Slightly hungry, 3 Satisfied, 4 Full, 5 Bloated, stored as integer `feeling`; wording in one constant (`FEELING_LABELS`). The rating control is reusable for a workout effort rating later
 - Camera: two buttons, "Take photo" (capture) and "Choose photo" (library)
 - Navigation: tab bar Home / Diary / Settings; Home is the default; adding things goes through the FAB (no per-view Add buttons)
+- Backups: zip via vendored fflate, formatVersion 1 (`data.json` + `photos/` + `thumbs/`); two taps (prepare, then share) for iOS; restore merges by id and never overwrites; settings in a backup are ignored on restore (v1)
 - Versioning: one `APP_VERSION` (`YYYY.MM.DD-N`) in `js/version.js`, shared by the page and the service worker; updates wait for a tap instead of auto-activating
 
 ## Open questions

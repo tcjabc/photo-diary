@@ -16,7 +16,8 @@ import { STORES, get, put, remove, getAllByIndex, getPageByIndex } from './db.js
 
 export const MEALS_CHANGED = 'meals-changed';
 
-function notifyChanged(detail) {
+// Also used by the restore (detail { action: 'import' }).
+export function notifyMealsChanged(detail) {
   window.dispatchEvent(new CustomEvent(MEALS_CHANGED, { detail }));
 }
 
@@ -88,13 +89,13 @@ export function getMeal(id) {
 
 export async function saveMeal(record) {
   const key = await put(STORES.meals, record);
-  notifyChanged({ action: 'save', id: record.id });
+  notifyMealsChanged({ action: 'save', id: record.id });
   return key;
 }
 
 export async function deleteMeal(id) {
   await remove(STORES.meals, id);
-  notifyChanged({ action: 'delete', id });
+  notifyMealsChanged({ action: 'delete', id });
 }
 
 // Meals with startMs <= takenAt < endMs, oldest first.

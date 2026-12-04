@@ -11,6 +11,8 @@ export const DEFAULTS = Object.freeze({
   theme: null,              // 'light' | 'dark' | null (follow the system)
   protocol: '16:8',         // '16:8' | '18:6' | '20:4' | 'custom'
   lastBackupAt: null,       // ms timestamp of the last successful backup
+                            // (share resolved, or fallback download tapped)
+  backupBannerSnoozedUntil: null, // ms; Home backup reminder hidden until then
   installHintDismissed: false,
 });
 

@@ -9,7 +9,7 @@
 //
 // Stores (data model in CLAUDE.md):
 //   fasts:    { id, startedAt, endedAt|null, protocolMinutes, completed }
-//   meals:    { id, takenAt, slot, note?, photoBlob?, thumbBlob?, aiAnalysis?, fastId? }
+//   meals:    { id, takenAt, slot, title?, feeling?, note?, photoBlob?, thumbBlob?, aiAnalysis?, fastId? }
 //   workouts: { id, date, name, durationMin?, note? }
 //   weighIns: { id, date, kg }
 //   rules:    { id, weekStart, text }
@@ -150,6 +150,42 @@ export function getPageByIndex(storeName, indexName, { range = null, direction =
   });
 }
 
+export function getAllKeys(storeName) {
+  return transaction(storeName, 'readonly', (s) => s[storeName].getAllKeys());
+}
+
+// Records for `ids`, in the same order (undefined where missing), read in
+// one transaction. Used to walk big stores (meals with photos) in batches.
+export function getMany(storeName, ids) {
+  return transaction(storeName, 'readonly', (s) => {
+    const out = new Array(ids.length);
+    ids.forEach((id, i) => {
+      const request = s[storeName].get(id);
+      request.onsuccess = () => { out[i] = request.result; };
+    });
+    return out; // filled by the time the transaction completes
+  });
+}
+
+export function count(storeName) {
+  return transaction(storeName, 'readonly', (s) => s[storeName].count());
+}
+
+// Number of records for which predicate(record) is true (cursor walk).
+export function countMatching(storeName, predicate) {
+  return transaction(storeName, 'readonly', (s) => {
+    const result = { n: 0 };
+    const request = s[storeName].openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      if (predicate(cursor.value)) result.n += 1;
+      cursor.continue();
+    };
+    return result;
+  }).then((result) => result.n);
+}
+
 export function put(storeName, record) {
   return transaction(storeName, 'readwrite', (s) => s[storeName].put(record));
 }
@@ -178,6 +214,28 @@ export async function putMany(recordsByStore, { replace = false } = {}) {
       }
     }
     return count;
+  });
+}
+
+// Adds records to one store in ONE transaction without ever overwriting:
+// a record whose id already exists is skipped (its ConstraintError is
+// swallowed so the rest of the transaction still commits). Resolves with
+// { added, skipped }. Used by the merge-only restore.
+export function addMany(storeName, records) {
+  return transaction(storeName, 'readwrite', (s) => {
+    const result = { added: 0, skipped: 0 };
+    for (const record of records) {
+      const request = s[storeName].add(record);
+      request.onsuccess = () => { result.added += 1; };
+      request.onerror = (event) => {
+        if (request.error?.name === 'ConstraintError') {
+          event.preventDefault();   // don't abort the transaction
+          event.stopPropagation();  // don't reach tx.onerror
+          result.skipped += 1;
+        }
+      };
+    }
+    return result;
   });
 }
 

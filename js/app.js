@@ -10,6 +10,8 @@ import { initDiary } from './diary.js';
 import { initHome } from './home.js';
 import { initFab } from './fab.js';
 import { initUpdates } from './updates.js';
+import { initBackupUi } from './backup-ui.js';
+import { initBackupReminder } from './backup-reminder.js';
 import { getSetting } from './settings.js';
 
 const VIEWS = ['home', 'diary', 'settings'];
@@ -49,6 +51,8 @@ initDiary();
 initHome();
 initFab();
 initUpdates();
+initBackupUi();
+initBackupReminder();
 renderSettingsPlaceholder();
 
 window.addEventListener('hashchange', () => showView(viewFromHash()));
