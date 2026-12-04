@@ -47,8 +47,12 @@
   </section>
 
   <section data-view="diary" aria-labelledby="diary-title" hidden>
-    <h1 id="diary-title">Diary</h1>
-    <div class="card placeholder">Photo meal entries will appear here.</div>
+    <header class="view-header">
+      <h1 id="diary-title">Diary</h1>
+      <button type="button" class="primary" id="meal-add">Add meal</button>
+    </header>
+    <div id="meal-list"></div>
+    <button type="button" class="load-more" id="meal-load-more" hidden>Show older</button>
   </section>
 
   <section data-view="workout" aria-labelledby="workout-title" hidden>
@@ -90,6 +94,56 @@
   </p>
   <button type="button" class="icon-button" data-dismiss aria-label="Dismiss install hint">×</button>
 </aside>
+
+<!-- Add/edit meal sheet. Lives outside <main> so it can open even while
+     the Diary section is hidden (draft restore on load). -->
+<dialog class="sheet" id="meal-sheet" aria-labelledby="meal-sheet-title">
+  <form class="sheet-body" id="meal-form" method="dialog" novalidate>
+    <header class="sheet-header">
+      <h2 class="sheet-title" id="meal-sheet-title">New meal</h2>
+      <button type="button" class="icon-button" data-sheet-close aria-label="Close" autofocus>×</button>
+    </header>
+
+    <div class="photo-block">
+      <img class="photo-preview" id="meal-photo-preview" alt="Meal photo" hidden>
+      <p class="field-hint" id="meal-photo-status" role="status" hidden>Processing photo…</p>
+      <div class="button-row">
+        <label class="button">
+          Take photo
+          <input type="file" accept="image/*" capture="environment" class="visually-hidden" id="meal-photo-camera">
+        </label>
+        <label class="button">
+          Choose photo
+          <input type="file" accept="image/*" class="visually-hidden" id="meal-photo-library">
+        </label>
+      </div>
+      <button type="button" class="link-button" id="meal-photo-remove" hidden>Remove photo</button>
+    </div>
+
+    <fieldset class="field">
+      <legend class="field-label">Meal</legend>
+      <div class="segmented" id="meal-slot"></div>
+    </fieldset>
+
+    <div class="field">
+      <label class="field-label" for="meal-time">Time</label>
+      <input class="input" type="datetime-local" id="meal-time" name="takenAt">
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="meal-note">Note</label>
+      <textarea class="input" id="meal-note" name="note" rows="3" placeholder="Optional"></textarea>
+    </div>
+
+    <p class="form-error" id="meal-error" role="alert" hidden></p>
+
+    <div class="button-row sheet-actions">
+      <button type="button" class="danger" id="meal-delete" hidden>Delete</button>
+      <button type="button" data-sheet-close>Cancel</button>
+      <button type="submit" class="primary" id="meal-save" disabled>Save</button>
+    </div>
+  </form>
+</dialog>
 
 <nav class="tabbar" aria-label="Sections">
   <a class="tab" href="#fast" data-tab="fast">

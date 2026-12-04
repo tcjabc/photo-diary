@@ -6,8 +6,8 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [ ] Repo scaffold (`photo-diary`): copy PWA shell, manifest, service worker, theme from the workout PWA; GitHub Pages deploy; iOS standalone meta tags and install prompt
 - [ ] Fasting timer: start now or at a set time, cancel/complete, protocols (16:8, 18:6, 20:4, custom), progress ring, state persisted and recomputed on open/resume
 - [ ] In-app eating window open/closed indicator (no notifications on iOS)
-- [ ] Photo meal entry: iOS-reliable file input capture, resize on save, timestamp, optional note, meal slot
-- [ ] Day-grouped grid/archive view
+- [x] Photo meal entry: iOS-reliable file input capture, resize on save, timestamp, optional note, meal slot
+- [x] Day-grouped grid/archive view
 - [ ] Quick workout log (date, name, optional minutes, optional note)
 - [ ] Backups: persistent storage request, one-tap zip + share sheet to Files/iCloud, 7-day in-app reminder, restore/import
 
@@ -28,6 +28,9 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Workout log: quick note + duration only
 - Primary device: iPhone installed PWA
 - No notifications in v1 (iOS needs a push server)
+- Photos: stored as two re-encoded JPEGs, 1600px @ 0.8 (photoBlob) + 360px @ 0.7 (thumbBlob); the original file is never stored
+- Meal entry: photo OR note required, everything else optional; slots Breakfast / Lunch / Dinner / Snack pre-selected by time
+- Camera: two buttons, "Take photo" (capture) and "Choose photo" (library)
 
 ## Open questions
-- Confirm photo resize target (1600px / JPEG 0.8) is acceptable
+- None open for meal entries (resize target decided: 1600px / JPEG 0.8)

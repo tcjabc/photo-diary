@@ -10,9 +10,10 @@ A zero-data-exit PWA: intermittent fasting timer, photo food diary, simple worko
 **iPhone, installed to the Home Screen, is the primary device.** Design and test for iOS Safari/WebKit first. Implications:
 - Installed (standalone) PWA only. Browser-tab Safari can evict site data, so the app should detect a non-installed state and prompt to Add to Home Screen.
 - No true background timers or scheduled local notifications. Web push needs a push server, which breaks zero-data-exit, so v1 has no notifications. Use an in-app open/closed indicator and recompute fast state from stored timestamps on every open/resume (visibilitychange).
-- Camera: prefer `<input type="file" accept="image/*" capture>` as the reliable path on iOS; getUserMedia is optional polish.
+- Camera: two file inputs, the reliable path on iOS. "Take photo" = `<input type="file" accept="image/*" capture="environment">` (camera only); "Choose photo" = the same without `capture` (Photos library / Files). getUserMedia is optional polish.
 - No File System Access API. Backups go through the Web Share API (share sheet), see Backups.
-- Keep IndexedDB writes small and frequent; resize photos on capture (about 1600px longest edge, JPEG ~0.8) to save quota.
+- Keep IndexedDB writes small and frequent; resize photos on capture to save quota: photoBlob 1600px longest edge JPEG 0.8, thumbBlob 360px JPEG 0.7. Never store the original File (re-encoding also strips EXIF/GPS).
+- iOS can reload the app while the camera is open: the meal sheet mirrors note/slot/time to sessionStorage and restores them on load (the unsaved photo can't be restored).
 
 ## Principles
 - Offline-first. Every feature works in airplane mode except the optional AI check.
@@ -25,7 +26,7 @@ A zero-data-exit PWA: intermittent fasting timer, photo food diary, simple worko
 - Hosting: public repo `tcjabc/photo-diary`, GitHub Pages via GitHub Actions. The repo must never contain personal data.
 
 ## Backups (low-friction, still zero-data-exit)
-- Request persistent storage (`navigator.storage.persist()`) on first meaningful use.
+- Request persistent storage (`navigator.storage.persist()`) on first meaningful use: done on the first meal save of each app load (result ignored).
 - One-tap "Back up" button: builds a bundle (JSON + images, zipped with a vendored library) and opens the share sheet via `navigator.share({files})`, so the user can save to Files / iCloud Drive. Fallback: normal download.
 - Gentle in-app reminder when the last backup is older than 7 days (shown on open, not a notification).
 - Import/restore from a bundle.
@@ -37,7 +38,7 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
 
 ## Data model (sketch)
 - fasts: id, startedAt, endedAt|null, protocolMinutes, completed
-- meals: id, photoBlob, takenAt, note?, slot, aiAnalysis?, fastId?
+- meals: id, takenAt (epoch ms), slot ('breakfast'|'lunch'|'dinner'|'snack'), note?, photoBlob?, thumbBlob?, aiAnalysis?, fastId? (at least one of note / photoBlob)
 - workouts: id, date, name, durationMin?, note? (quick note + duration only)
 - weighIns: id, date, kg
 - rules: weekStart, text

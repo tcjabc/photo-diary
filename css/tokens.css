@@ -66,6 +66,21 @@
   --ring-size: min(260px, 72vw);
   --ring-stroke: 14; /* SVG user units, viewBox is 240 */
 
+  /* Forms */
+  --text-input: 1rem;            /* must stay >= 16px or iOS zooms on focus */
+  --textarea-min-height: 5.5rem;
+
+  /* Sheet (dialog) */
+  --overlay: rgb(2 6 23 / 0.6);
+  --radius-lg: 20px;
+  --sheet-max-height: 92dvh;
+  --preview-max-height: 45dvh;
+
+  /* Diary */
+  --grid-gap: var(--space-3);
+  --note-lines: 2;               /* note lines under a photo tile */
+  --note-lines-row: 3;           /* note lines in a text-only row */
+
   /* Elevation / layering */
   --z-tabbar: 10;
   --z-hint: 20;
@@ -88,6 +103,7 @@
   --on-accent: #ffffff;
   --danger: #dc2626;
   --success: #15803d;
+  --overlay: rgb(15 23 42 / 0.4);
 
   /* --bg-elevated is white in light mode, same as cards, so the ring track
      would vanish against them: use the border colour as the groove. */

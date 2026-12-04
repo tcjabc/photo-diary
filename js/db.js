@@ -9,7 +9,7 @@
 //
 // Stores (data model in CLAUDE.md):
 //   fasts:    { id, startedAt, endedAt|null, protocolMinutes, completed }
-//   meals:    { id, photoBlob, takenAt, note?, slot, aiAnalysis?, fastId? }
+//   meals:    { id, takenAt, slot, note?, photoBlob?, thumbBlob?, aiAnalysis?, fastId? }
 //   workouts: { id, date, name, durationMin?, note? }
 //   weighIns: { id, date, kg }
 //   rules:    { id, weekStart, text }
@@ -130,6 +130,24 @@ export function getAll(storeName) {
 // Records whose index value falls in `range` (an IDBKeyRange or exact value).
 export function getAllByIndex(storeName, indexName, range) {
   return transaction(storeName, 'readonly', (s) => s[storeName].index(indexName).getAll(range));
+}
+
+// Up to `limit` records from an index, walking a cursor in `direction`
+// ('next' = ascending, 'prev' = descending) over `range` (IDBKeyRange or
+// null for all). Used for newest-first paging.
+export function getPageByIndex(storeName, indexName, { range = null, direction = 'next', limit = Infinity } = {}) {
+  return transaction(storeName, 'readonly', (s) => {
+    const out = [];
+    if (limit <= 0) return out;
+    const request = s[storeName].index(indexName).openCursor(range, direction);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      out.push(cursor.value);
+      if (out.length < limit) cursor.continue();
+    };
+    return out; // filled by the time the transaction completes
+  });
 }
 
 export function put(storeName, record) {

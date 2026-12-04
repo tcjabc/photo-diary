@@ -3,7 +3,7 @@
 // BUMP VERSION whenever any file in APP_SHELL changes (or is added/removed).
 // The new worker installs a fresh cache, activates, and deletes old ones.
 // Without a bump, installed copies keep serving the old files.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE_PREFIX = 'photo-diary-';
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
 
@@ -17,7 +17,10 @@ const APP_SHELL = [
   './css/app.css',
   './js/app.js',
   './js/db.js',
+  './js/diary.js',
+  './js/image.js',
   './js/install-hint.js',
+  './js/meals.js',
   './js/ring.js',
   './js/settings.js',
   './js/sw-register.js',

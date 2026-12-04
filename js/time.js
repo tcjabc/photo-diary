@@ -1,11 +1,72 @@
-// Time and date helpers. Pure functions, no DOM.
+// Time and date helpers. Pure functions, no DOM. All "local" means the
+// device's current timezone.
 
-// Local calendar date as YYYY-MM-DD (copied from the workout PWA).
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+// Local calendar date of a timestamp as 'YYYY-MM-DD' (the day-grouping key).
+export function dateKey(ms) {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+// Local calendar date of now as YYYY-MM-DD.
 export function todayString() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  const local = new Date(now.getTime() - offset * 60 * 1000);
-  return local.toISOString().slice(0, 10);
+  return dateKey(Date.now());
+}
+
+function parseDateKey(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return { y, m, d };
+}
+
+// [startMs, endMs) of a local calendar day. Built from calendar dates, not
+// start + 24 h, so DST days (23 or 25 hours) are covered exactly.
+export function dayRange(key) {
+  const { y, m, d } = parseDateKey(key);
+  return [new Date(y, m - 1, d).getTime(), new Date(y, m - 1, d + 1).getTime()];
+}
+
+// Time of day in the device's locale and 12/24 h preference.
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
+export function formatTime(ms) {
+  return timeFormat.format(ms);
+}
+
+const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const dayFormatWithYear = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+});
+
+// Day heading: "Today · Thu 4 Dec", "Yesterday · Wed 3 Dec", "Mon 1 Dec",
+// with the year added for days outside the current year.
+export function formatDayHeading(key, now = Date.now()) {
+  const { y, m, d } = parseDateKey(key);
+  const date = new Date(y, m - 1, d);
+  const today = new Date(now);
+  const yesterdayKey = dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime());
+  const label = (y === today.getFullYear() ? dayFormat : dayFormatWithYear).format(date);
+  if (key === dateKey(now)) return `Today · ${label}`;
+  if (key === yesterdayKey) return `Yesterday · ${label}`;
+  return label;
+}
+
+// Value for <input type="datetime-local"> ('YYYY-MM-DDTHH:MM', local time).
+export function toDateTimeLocal(ms) {
+  const d = new Date(ms);
+  return `${dateKey(ms)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+// Parses a datetime-local value back to epoch ms. Returns null if empty or
+// invalid (iOS lets the user clear the field).
+export function fromDateTimeLocal(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value || '');
+  if (!match) return null;
+  const [, y, mo, d, h, mi] = match.map(Number);
+  const ms = new Date(y, mo - 1, d, h, mi).getTime();
+  return Number.isFinite(ms) ? ms : null;
 }
 
 // Duration as H:MM:SS. Hours are not capped or padded (16 h -> "16:00:00").
