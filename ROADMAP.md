@@ -4,12 +4,13 @@ Status key: [ ] planned, [~] in progress, [x] live
 
 ## v1
 - [ ] Repo scaffold (`photo-diary`): copy PWA shell, manifest, service worker, theme from the workout PWA; GitHub Pages deploy; iOS standalone meta tags and install prompt
-- [ ] Fasting timer: start now or at a set time, cancel/complete, protocols (16:8, 18:6, 20:4, custom), progress ring, state persisted and recomputed on open/resume
-- [ ] In-app eating window open/closed indicator (no notifications on iOS)
+- [x] Fasting timer: start now or at a set time, end/discard, edit active and ended fasts, protocols (16:8, 18:6, 20:4, custom hours 1-48), progress ring on the Home card, state derived from timestamps and recomputed on open/resume
+- [x] In-app eating window open/closed indicator (no notifications on iOS): status chip Fasting / Goal reached / Eating window, "Eating window opens at …"
+- [x] Ended fasts in the Home timeline and Diary; Diary loads all entry types in 14-day windows with "Load more"
 - [x] Photo meal entry: iOS-reliable file input capture, resize on save, timestamp, optional note, meal slot
 - [x] Day-grouped grid/archive view
 - [x] Home ("My day") screen: Fast card placeholder, Today/Yesterday timeline built from entry sources, link to the full diary
-- [x] Quick-log FAB (Home and Diary): Log meal; Log workout and Start fast shown as "Soon"
+- [x] Quick-log FAB (Home and Diary): Log meal, Start fast / End fast; Log workout shown as "Soon"
 - [x] App version in Settings (`js/version.js`), Check for updates, "Update ready, tap to reload"
 - [x] Entry titles and feelings: meal title ("What did you have?"), optional "How did you feel?" 5-step rating, note relabelled "Details"; cards show the title, slot and time, a feeling chip and one details line
 - [ ] Quick workout log (date, name, optional minutes, optional note)
@@ -38,6 +39,10 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Camera: two buttons, "Take photo" (capture) and "Choose photo" (library)
 - Navigation: tab bar Home / Diary / Settings; Home is the default; adding things goes through the FAB (no per-view Add buttons)
 - Backups: zip via vendored fflate, formatVersion 1 (`data.json` + `photos/` + `thumbs/`); two taps (prepare, then share) for iOS; restore merges by id and never overwrites; settings in a backup are ignored on restore (v1)
+- Fasting protocol setting: `protocol` ('16:8' | '18:6' | '20:4' | 'custom') + `customFastHours` (integer 1-48); only the default for the next fast, each fast stores its own `protocolMinutes`; customFastHours is in the backup settings allowlist
+- One active fast at a time; no `endedAt` index (no DB version bump); completed fasts sit at their `endedAt` in timelines; `completed` = target reached at end time
+- No "Still fasting?" hint: Goal reached with overtime covers a forgotten fast
+- Restore and fasts: invalid fast records are skipped; a backup's active fast is skipped when one is running locally; with none running, a backup's active fast older than 48 h is imported as ended at the backup's export time; all reported in the summary
 - Versioning: one `APP_VERSION` (`YYYY.MM.DD-N`) in `js/version.js`, shared by the page and the service worker; updates wait for a tap instead of auto-activating
 
 ## Open questions

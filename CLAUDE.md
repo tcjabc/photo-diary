@@ -30,8 +30,12 @@ A zero-data-exit PWA: intermittent fasting timer, photo food diary, simple worko
 - Persistent storage: requested on the first meal save of each app load (result ignored). Settings › Backup and restore shows "Protected" / "Not guaranteed" (`navigator.storage.persisted()`), usage from `estimate()`, and a Protect button that reports the real result (iOS may decline).
 - Zip library: fflate (MIT), vendored as `js/vendor/fflate.js` (the npm ESM browser build, byte-identical) with `js/vendor/fflate.LICENSE`. Loaded with `import()` only when a backup or restore starts; precached in `APP_SHELL`. Never load it from a CDN.
 - Back up is two taps, because iOS needs a fresh tap for `navigator.share()`: "Back up" builds the zip (with progress), then "Share backup (X MB)" calls `navigator.share({ files: [file] })` (files only, no title/text) after `canShare`. Without file sharing: a download link with the same file. `lastBackupAt` is set only when the share resolves or the download link is tapped; a cancelled share sheet (AbortError) changes nothing.
-- Format (formatVersion 1, spec in `docs/handoff/05-backups.md`): `photo-diary-backup-YYYY-MM-DD-HHMM.zip` with `data.json` (deflated) and `photos/<id>.jpg` / `thumbs/<id>.jpg` (stored). Meal records list `photo`/`thumb` paths instead of blobs. Settings in the backup are an allowlist (`BACKUP_SETTINGS_KEYS` in `js/backup.js`: theme, protocol); never add secrets to it.
-- Restore is merge-only: validate everything first (zip, data.json, app, formatVersion, record shapes, every image present with the right size, CRC-32 and JPEG start), show a summary (date, counts, new vs already present), then add new ids in batches of 25; existing ids are skipped, nothing is deleted or overwritten. Backup settings are ignored. Fires `meals-changed` so Home and Diary refresh.
+- Format (formatVersion 1, spec in `docs/handoff/05-backups.md`): `photo-diary-backup-YYYY-MM-DD-HHMM.zip` with `data.json` (deflated) and `photos/<id>.jpg` / `thumbs/<id>.jpg` (stored). Meal records list `photo`/`thumb` paths instead of blobs. Settings in the backup are an allowlist (`BACKUP_SETTINGS_KEYS` in `js/backup.js`: theme, protocol, customFastHours); never add secrets to it.
+- Restore is merge-only: validate everything first (zip, data.json, app, formatVersion, record shapes, every image present with the right size, CRC-32 and JPEG start), show a summary (date, counts, new vs already present), then add new ids in batches of 25; existing ids are skipped, nothing is deleted or overwritten. Backup settings are ignored. After any import that added something it fires both `meals-changed` and `fasts-changed`, so every view refreshes (fasts-only imports included).
+- Restore rules for fasts (`planFasts` in `js/restore.js`, `importFasts` in `js/fasts.js`), each reported as a summary line:
+  - A fast is skipped unless `startedAt` is a number, `endedAt` is null or a number greater than `startedAt`, and `protocolMinutes` is a positive integer. `completed` is recomputed on import.
+  - Never two active fasts: if this device already has one, the backup's active fast is skipped (checked again inside the write transaction). If a backup holds several active fasts, only the newest is considered.
+  - With no local active fast, a backup's active fast that started more than 48 h before the import is imported as ended at the backup's `exportedAtMs` (completed computed); otherwise it is imported as active and keeps running.
 - Home reminder "Back up your diary": at least one entry and no backup in 7 days; × snoozes it for 24 h (`backupBannerSnoozedUntil`). In-app only, no notifications.
 - Modules: `js/backup.js` (build), `js/restore.js` (validate + import), `js/backup-ui.js` (Settings section), `js/backup-reminder.js` (Home banner).
 - Optionally encrypt the AI key with a passphrase (later, with the AI check).
@@ -41,7 +45,11 @@ Reuse: ring SVG timer, timer state machine (running/paused/completed, persisted)
 Rebuild fresh: the data model (timestamped media + notes), anything tied to interval rounds or beeps. The workout PWA repo stays untouched.
 
 ## Data model (sketch)
-- fasts: id, startedAt, endedAt|null, protocolMinutes, completed
+- fasts: id, startedAt, endedAt|null, protocolMinutes, completed (`js/fasts.js`)
+  - At most one active fast (endedAt null). No `endedAt` index and no DB version bump: the active fast is found by scanning the store, and `startFast` checks and adds in one readwrite transaction.
+  - Nothing running is stored. Elapsed, remaining and "eating window opens at" are derived from startedAt, protocolMinutes and `Date.now()` (`startedAt + protocolMinutes * 60000`, no calendar maths) and recomputed on load, visibilitychange, pageshow and focus.
+  - `completed` = elapsed >= target at the end time; set on end and recomputed on every edit. Each fast keeps its own protocolMinutes.
+  - Ended fasts appear in Home's timeline and Diary at `endedAt` ("Fasted 16h 12m", protocol, Goal reached / Ended early, start–end times). The active fast appears only on the Home Fast card.
 - meals: id, takenAt (epoch ms), slot ('breakfast'|'lunch'|'dinner'|'snack'), title?, feeling? (integer 1-5), note? (shown as "Details"), photoBlob?, thumbBlob?, aiAnalysis?, fastId?
   - New and edited meals have a title or a photo. Older entries may have only a note: lists show its first line as the title, and the edit sheet pre-fills Title with that line and Details with the rest (`splitLegacyNote`).
   - Feeling labels live in one constant, `FEELING_LABELS` in `js/meals.js` (1 Hungry, 2 Slightly hungry, 3 Satisfied, 4 Full, 5 Bloated).
@@ -49,19 +57,22 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
 - workouts: id, date, name, durationMin?, note? (quick note + duration only)
 - weighIns: id, date, kg
 - rules: weekStart, text
-- settings (localStorage, `js/settings.js`): protocol, theme, lastBackupAt, backupBannerSnoozedUntil, installHintDismissed; later aiEndpoint, aiKey (never in backups)
+- settings (localStorage, `js/settings.js`): protocol, customFastHours, theme, lastBackupAt, backupBannerSnoozedUntil, installHintDismissed; later aiEndpoint, aiKey (never in backups). `setSetting` fires `settings-changed` (detail `{ key }`).
+  - Fasting default: `protocol` is `'16:8' | '18:6' | '20:4' | 'custom'`; `customFastHours` (integer 1-48, default 24) is used when it is `'custom'`. It is only the default for the next fast; the start sheet can override it per fast. Presets live in `PROTOCOLS` in `js/fasts.js`; labels are "16:8" style, or "30h" for custom targets of a day or more.
 
 ## Scope
-- v1: fast timer, photo entries, day grid, quick workout log, backup/restore.
+- v1: fast timer (live), photo entries, day grid, quick workout log, backup/restore.
 - v2: weight trend, weekly review, in-fasting-window flags on meals.
 - Later: AI check (user's own endpoint/key), filters, charts.
 
 ## Navigation and layout
 - Tab bar: **Home, Diary, Settings** (hash routes `#home`, `#diary`, `#settings`). Home is the default; unknown or empty hashes show Home. Views are `<section data-view>` toggled by `js/app.js`, which fires a `viewchange` event (`detail.view`) that feature modules use to render on enter and free memory (blob URLs) on leave.
-- Home ("My day"): Fast card (placeholder; the fasting timer renders into `#home-fast-body`), then a Today timeline, a Yesterday section (hidden when empty) and a "View full diary" link. The timeline is built from entry sources in `js/entries.js` (meals today; workouts and completed fasts are added there as new sources).
-- Adding entries goes through the floating "+" (FAB, `js/fab.js`) on Home and Diary, not per-view Add buttons. Its menu holds Log meal, Log workout and Start fast; unbuilt items stay visible as disabled "Soon".
-- One shared add/edit sheet per entry type, outside `<main>` (meals: `js/meal-sheet.js`). Saving or deleting dispatches a change event (`meals-changed`) that every view listens to, so whatever is showing refreshes.
-- Shared building blocks: `js/rating.js` (`mountRating`, a reusable N-step rating; meals use it for feeling, a workout effort rating will reuse it with its own labels) and `js/entry-text.js` (card text: title, meta "Slot · time", chip, one details line), used by both Diary and the Home timeline.
+- Home ("My day"): Fast card (`js/fast-card.js`: status chip, Not fasting + Start fast, or the compact ring with elapsed H:MM:SS, remaining or "+overtime", eating-window time, End fast and Edit), then a Today timeline, a Yesterday section (hidden when empty) and a "View full diary" link. The card ticks once a second only while Home and the page are visible and a fast is active.
+- Home's timeline and Diary are both built from entry sources in `js/entries.js` (meals and ended fasts; workouts are added there as a new source with `list`, `latestBefore`, `open`, `changeEvent`). Diary loads 14-day windows from the newest entry, and "Load more" adds the 14 days ending at the next older entry (empty stretches are skipped).
+- Adding entries goes through the floating "+" (FAB, `js/fab.js`) on Home and Diary, not per-view Add buttons. Its menu holds Log meal, Log workout (disabled "Soon") and Start fast / End fast (label refreshed each time the menu opens); unbuilt items stay visible as disabled "Soon".
+- One shared add/edit sheet per entry type, outside `<main>` (meals: `js/meal-sheet.js`; fasts: `js/fast-sheet.js` with modes start, end, edit-active (Discard), edit-ended (Delete)). Both use `js/sheet.js` for open/close, backdrop, Escape, the sessionStorage draft and the keep-exact-time rule. Saving or deleting dispatches a change event (`meals-changed`, `fasts-changed` with `{ action: 'start'|'edit'|'end'|'discard'|'delete'|'import', id }`) that every view listens to, so whatever is showing refreshes.
+- Fast sheet validation: start never in the future; end after the start and never in the future; custom hours whole 1-48. An untouched "now" time field in start/end mode means the moment the button is tapped.
+- Shared building blocks: `js/protocol-picker.js` (16:8 / 18:6 / 20:4 / Custom + hours; used by the fast sheet and Settings › Fasting), `js/rating.js` (`mountRating`, a reusable N-step rating; meals use it for feeling, a workout effort rating will reuse it with its own labels) and `js/entry-text.js` (card text: title, meta "Slot · time", chip, one details line), used by both Diary and the Home timeline.
 - The install hint sits at the top of `<main>` in the page flow, so it never covers the FAB or lists.
 
 ## Deploys and versioning

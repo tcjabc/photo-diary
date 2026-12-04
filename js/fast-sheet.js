@@ -1,0 +1,334 @@
+// Fast sheet (<dialog id="fast-sheet">), one dialog with four modes:
+//   start        protocol (default from Settings, may be overridden for
+//                this fast) + start time (now, or earlier; never future)
+//   end          end time (now, or earlier; after the start) with the
+//                resulting duration and whether the goal was met
+//   edit-active  start time + protocol of the running fast; Discard
+//   edit-ended   start, end and protocol of an ended fast; Delete
+// Writes go through js/fasts.js, which dispatches FASTS_CHANGED; this
+// module never refreshes views itself.
+//
+// Shared sheet plumbing (open/close, backdrop, Escape, draft mirroring,
+// keep-exact-time) comes from js/sheet.js. A time field left as it opened
+// keeps the exact stored time; in start/end mode an untouched "now" field
+// means the moment Start/End is tapped.
+import {
+  getFast, getActiveFast, startFast, endFast, editFast, deleteFast,
+  defaultProtocol, protocolFromMinutes, protocolLabel, fastProgress, isCompleted, FastError,
+} from './fasts.js';
+import { requestPersistOnce } from './meals.js';
+import { mountProtocolPicker } from './protocol-picker.js';
+import { createSheet, createDraftStore, timeFromInput } from './sheet.js';
+import { toDateTimeLocal, formatDuration, formatWhen, formatDateTime } from './time.js';
+import { newId } from './db.js';
+
+const drafts = createDraftStore('photo-diary.fastDraft');
+
+const MODES = {
+  start: { title: 'Start fast', submit: 'Start', protocol: true, start: true, end: false, remove: null },
+  end: { title: 'End fast', submit: 'End fast', protocol: false, start: false, end: true, remove: null },
+  'edit-active': { title: 'Edit fast', submit: 'Save', protocol: true, start: true, end: false, remove: 'Discard' },
+  'edit-ended': { title: 'Edit fast', submit: 'Save', protocol: true, start: true, end: true, remove: 'Delete' },
+};
+
+let els = null;
+let dialog = null;
+let picker = null;
+let sheet = null; // per-open state, see openSheet()
+
+// --- Field values -------------------------------------------------------------------
+
+function startValue() {
+  if (sheet.mode === 'start' && els.start.value === sheet.initialStart) return Date.now();
+  return timeFromInput(els.start.value, sheet.originalStart);
+}
+
+function endValue() {
+  if (sheet.mode === 'end' && els.end.value === sheet.initialEnd) return Date.now();
+  return timeFromInput(els.end.value, sheet.originalEnd);
+}
+
+function minutesValue() {
+  if (!MODES[sheet.mode].protocol) return sheet.record.protocolMinutes;
+  // Untouched picker keeps the stored target exactly (odd minute values
+  // from elsewhere aren't rounded to whole hours).
+  if (!sheet.protocolTouched && sheet.record) return sheet.record.protocolMinutes;
+  return picker.minutes;
+}
+
+// What the sheet would save, plus the first problem (or '').
+function current() {
+  const mode = MODES[sheet.mode];
+  const now = Date.now();
+  const startedAt = mode.start ? startValue() : sheet.record.startedAt;
+  const endedAt = mode.end ? endValue() : null;
+  const minutes = minutesValue();
+  let error = '';
+  if (minutes === null) error = 'Enter whole hours from 1 to 48.';
+  else if (startedAt > now) error = "The start can't be in the future.";
+  else if (endedAt !== null && endedAt <= startedAt) error = 'The end must be after the start.';
+  else if (endedAt !== null && endedAt > now) error = "The end can't be in the future.";
+  return { startedAt, endedAt, minutes, error };
+}
+
+function summaryText({ startedAt, endedAt, minutes, error }) {
+  if (error) return '';
+  const fast = { startedAt, endedAt, protocolMinutes: minutes };
+  const label = protocolLabel(minutes);
+  if (endedAt === null) {
+    const { windowOpensAt } = fastProgress(fast);
+    const verb = windowOpensAt <= Date.now() ? 'opened' : 'opens';
+    return `${label} fast. Eating window ${verb} ${formatWhen(windowOpensAt)}.`;
+  }
+  const duration = formatDuration(endedAt - startedAt);
+  const outcome = isCompleted(fast) ? 'goal reached' : `ended early, ${formatDuration(minutes * 60000 - (endedAt - startedAt))} short of the goal`;
+  return `${duration} fast (${label}): ${outcome}.`;
+}
+
+function setError(message) {
+  els.error.textContent = message;
+  els.error.hidden = !message;
+}
+
+function update({ showError = true } = {}) {
+  if (!sheet) return;
+  const values = current();
+  els.summary.textContent = summaryText(values);
+  els.summary.hidden = !els.summary.textContent;
+  if (showError || !values.error) setError(values.error);
+  els.submit.disabled = sheet.saving || Boolean(values.error);
+  els.remove.disabled = sheet.saving;
+}
+
+// --- Draft --------------------------------------------------------------------------
+
+function writeDraft() {
+  if (!sheet) return;
+  drafts.write({
+    mode: sheet.mode,
+    id: sheet.record?.id ?? null,
+    protocol: picker.value,
+    protocolTouched: sheet.protocolTouched,
+    start: els.start.value,
+    end: els.end.value,
+  });
+}
+
+async function restoreDraft() {
+  const draft = drafts.read();
+  if (!draft || !MODES[draft.mode]) return;
+  let record = null;
+  try {
+    if (draft.mode === 'start') {
+      if (await getActiveFast()) record = undefined; // can't start: one is running
+    } else {
+      record = draft.id ? await getFast(draft.id) : null;
+      const ended = record?.endedAt != null;
+      if (!record || ended !== (draft.mode === 'edit-ended')) record = undefined;
+    }
+  } catch {
+    record = undefined;
+  }
+  if (record === undefined) {
+    drafts.clear();
+    return;
+  }
+  openSheet(draft.mode, record, draft);
+}
+
+// --- Open / close -------------------------------------------------------------------
+
+function openSheet(mode, record = null, draft = null) {
+  const config = MODES[mode];
+  const now = Date.now();
+  sheet = {
+    mode,
+    record,
+    originalStart: record?.startedAt ?? now,
+    originalEnd: record?.endedAt ?? now,
+    initialStart: '',
+    initialEnd: '',
+    protocolTouched: Boolean(draft?.protocolTouched),
+    saving: false,
+  };
+
+  els.heading.textContent = config.title;
+  els.submit.textContent = config.submit;
+  els.protocolField.hidden = !config.protocol;
+  els.startField.hidden = !config.start;
+  els.endField.hidden = !config.end;
+  els.remove.hidden = !config.remove;
+  els.remove.textContent = config.remove ?? '';
+  els.intro.hidden = mode !== 'end';
+  if (mode === 'end') {
+    els.intro.textContent = `Started ${formatDateTime(record.startedAt)}, ${protocolLabel(record.protocolMinutes)}.`;
+  }
+
+  const defaults = defaultProtocol();
+  if (draft?.protocol) picker.value = draft.protocol;
+  else if (record) {
+    const fromRecord = protocolFromMinutes(record.protocolMinutes);
+    picker.value = { protocol: fromRecord.protocol, hours: fromRecord.hours ?? defaults.hours };
+  } else picker.value = { protocol: defaults.protocol, hours: defaults.hours };
+
+  sheet.initialStart = toDateTimeLocal(sheet.originalStart);
+  sheet.initialEnd = toDateTimeLocal(sheet.originalEnd);
+  els.start.value = draft?.start ?? sheet.initialStart;
+  els.end.value = draft?.end ?? sheet.initialEnd;
+  const max = toDateTimeLocal(now);
+  els.start.max = max;
+  els.end.max = max;
+
+  setError('');
+  update({ showError: false });
+  dialog.open();
+  writeDraft();
+}
+
+function onSheetClosed() {
+  sheet = null;
+  setError('');
+  drafts.clear();
+}
+
+// --- Actions ------------------------------------------------------------------------
+
+async function onSubmit(event) {
+  event.preventDefault();
+  if (!sheet || sheet.saving) return;
+  const values = current();
+  if (values.error) {
+    update();
+    return;
+  }
+
+  sheet.saving = true;
+  update();
+  try {
+    if (sheet.mode === 'start') {
+      await startFast({ id: newId(), startedAt: values.startedAt, protocolMinutes: values.minutes });
+      requestPersistOnce();
+    } else if (sheet.mode === 'end') {
+      await endFast(sheet.record.id, values.endedAt);
+    } else {
+      await editFast(sheet.record.id, {
+        startedAt: values.startedAt,
+        endedAt: values.endedAt,
+        protocolMinutes: values.minutes,
+      });
+    }
+  } catch (err) {
+    if (!(err instanceof FastError)) console.warn('Fast save failed:', err);
+    if (sheet) {
+      sheet.saving = false;
+      update();
+      setError(err instanceof FastError ? err.message : "Couldn't save the fast. Please try again.");
+    }
+    return;
+  }
+  dialog.close();
+}
+
+async function onRemove() {
+  if (!sheet?.record) return;
+  const discard = sheet.mode === 'edit-active';
+  const question = discard
+    ? 'Discard this fast? It won’t be saved anywhere.'
+    : 'Delete this fast? This can’t be undone.';
+  if (!window.confirm(question)) return;
+  sheet.saving = true;
+  update();
+  try {
+    await deleteFast(sheet.record.id, discard ? 'discard' : 'delete');
+  } catch (err) {
+    console.warn('Fast delete failed:', err);
+    if (sheet) {
+      sheet.saving = false;
+      update();
+      setError("Couldn't delete the fast. Please try again.");
+    }
+    return;
+  }
+  dialog.close();
+}
+
+// --- Public API ---------------------------------------------------------------------
+
+// Home card Start/End and the FAB item: the end sheet while a fast is
+// running, otherwise the start sheet (never offers a second fast).
+export async function openFastAction() {
+  if (!els) return;
+  try {
+    const active = await getActiveFast();
+    if (active) openSheet('end', active);
+    else openSheet('start');
+  } catch (err) {
+    console.warn('Could not open the fast sheet:', err);
+  }
+}
+
+export async function openEditActiveFast() {
+  if (!els) return;
+  try {
+    const active = await getActiveFast();
+    if (active) openSheet('edit-active', active);
+  } catch (err) {
+    console.warn('Could not open the fast sheet:', err);
+  }
+}
+
+// Timeline / Diary tap on an ended fast.
+export async function openFastForEdit(id) {
+  if (!els) return;
+  try {
+    const record = await getFast(id);
+    if (record) openSheet(record.endedAt == null ? 'edit-active' : 'edit-ended', record);
+  } catch (err) {
+    console.warn('Could not open fast:', err);
+  }
+}
+
+export function initFastSheet() {
+  const dialogEl = document.getElementById('fast-sheet');
+  if (!dialogEl) return;
+  dialog = createSheet(dialogEl, { onClosed: onSheetClosed });
+  els = {
+    form: document.getElementById('fast-form'),
+    heading: document.getElementById('fast-sheet-title'),
+    intro: document.getElementById('fast-intro'),
+    protocolField: document.getElementById('fast-protocol-field'),
+    startField: document.getElementById('fast-start-field'),
+    start: document.getElementById('fast-start'),
+    endField: document.getElementById('fast-end-field'),
+    end: document.getElementById('fast-end'),
+    summary: document.getElementById('fast-summary'),
+    error: document.getElementById('fast-error'),
+    remove: document.getElementById('fast-remove'),
+    submit: document.getElementById('fast-submit'),
+  };
+
+  picker = mountProtocolPicker(document.getElementById('fast-protocol'), {
+    idPrefix: 'fast',
+    onChange: () => {
+      if (!sheet) return;
+      sheet.protocolTouched = true;
+      update();
+      writeDraft();
+    },
+  });
+
+  els.form.addEventListener('submit', onSubmit);
+  els.remove.addEventListener('click', onRemove);
+  for (const input of [els.start, els.end]) {
+    input.addEventListener('input', () => {
+      update();
+      writeDraft();
+    });
+    input.addEventListener('change', () => {
+      update();
+      writeDraft();
+    });
+  }
+
+  restoreDraft();
+}

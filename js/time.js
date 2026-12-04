@@ -110,3 +110,41 @@ export function fileStamp(ms) {
   const d = new Date(ms);
   return `${dateKey(ms)}-${pad2(d.getHours())}${pad2(d.getMinutes())}`;
 }
+
+// Duration as "16h 12m", "45m" or "2h 0m" (rounded down to the minute,
+// negative clamps to 0). Hand-rolled for the same output on every iOS.
+export function formatDuration(ms) {
+  const totalMinutes = Math.floor((Number.isFinite(ms) ? Math.max(0, ms) : 0) / 60000);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return h ? `${h}h ${m}m` : `${m}m`;
+}
+
+const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+
+// Whole local calendar days from the day of `now` to the day of `ms`
+// (DST-safe: rounds the 23/25 h days).
+function dayOffset(ms, now) {
+  const [a] = dayRange(dateKey(now));
+  const [b] = dayRange(dateKey(ms));
+  return Math.round((b - a) / 86400000);
+}
+
+// A clock time with as much day as it needs, for sentences:
+// "at 12:00", "tomorrow at 12:00", "yesterday at 12:00", "Sat at 12:00"
+// (within 6 days), else "Sat 12 Dec at 12:00".
+export function formatWhen(ms, now = Date.now()) {
+  const time = formatTime(ms);
+  const offset = dayOffset(ms, now);
+  if (offset === 0) return `at ${time}`;
+  if (offset === 1) return `tomorrow at ${time}`;
+  if (offset === -1) return `yesterday at ${time}`;
+  if (Math.abs(offset) <= 6) return `${weekdayFormat.format(ms)} at ${time}`;
+  return `${dayFormat.format(ms)} at ${time}`;
+}
+
+// "08:00 – 12:16" on one day, "Thu 20:00 – Fri 12:16" across days.
+export function formatTimeRange(startMs, endMs) {
+  if (dateKey(startMs) === dateKey(endMs)) return `${formatTime(startMs)} – ${formatTime(endMs)}`;
+  return `${weekdayFormat.format(startMs)} ${formatTime(startMs)} – ${weekdayFormat.format(endMs)} ${formatTime(endMs)}`;
+}

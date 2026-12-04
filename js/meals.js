@@ -113,6 +113,16 @@ export function listMealsNewestFirst({ upper = Infinity, limit }) {
   });
 }
 
+// takenAt of the latest meal with takenAt < ms, or null (Diary paging).
+export async function latestMealBefore(ms) {
+  const [meal] = await getPageByIndex(STORES.meals, 'takenAt', {
+    range: IDBKeyRange.upperBound(ms, true),
+    direction: 'prev',
+    limit: 1,
+  });
+  return meal ? meal.takenAt : null;
+}
+
 // Ask once per app load for persistent storage, so iOS is less likely to
 // evict photos. The result is ignored; it never blocks saving.
 let persistRequested = false;

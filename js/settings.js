@@ -7,9 +7,14 @@
 
 export const SETTINGS_KEY = 'photo-diary.settings';
 
+// Fired on window after setSetting() stored a value (detail { key }), so
+// anything showing a setting (Settings, the Home fast card) can refresh.
+export const SETTINGS_CHANGED = 'settings-changed';
+
 export const DEFAULTS = Object.freeze({
   theme: null,              // 'light' | 'dark' | null (follow the system)
-  protocol: '16:8',         // '16:8' | '18:6' | '20:4' | 'custom'
+  protocol: '16:8',         // default for the next fast: '16:8' | '18:6' | '20:4' | 'custom'
+  customFastHours: 24,      // whole hours 1-48, used when protocol is 'custom'
   lastBackupAt: null,       // ms timestamp of the last successful backup
                             // (share resolved, or fallback download tapped)
   backupBannerSnoozedUntil: null, // ms; Home backup reminder hidden until then
@@ -48,7 +53,9 @@ export function getSetting(key) {
 export function setSetting(key, value) {
   if (!(key in DEFAULTS)) throw new Error(`Unknown setting: ${key}`);
   const next = { ...readAll(), [key]: value };
-  return writeAll(next);
+  const ok = writeAll(next);
+  if (ok) window.dispatchEvent(new CustomEvent(SETTINGS_CHANGED, { detail: { key } }));
+  return ok;
 }
 
 // Replaces stored settings with a known-keys subset of `obj` (for restore).

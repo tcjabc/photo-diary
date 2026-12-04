@@ -14,18 +14,22 @@
 //   the draft is restored and the sheet reopened on load, over whichever
 //   view is showing. A photo that was picked but not saved can't be
 //   restored (Blobs aren't in the draft); the sheet says so.
+// - Open/close, backdrop, Escape, the draft store and the keep-exact-time
+//   rule come from js/sheet.js (shared with the fast sheet).
 import {
   SLOTS, FEELING_LABELS, defaultSlotFor, getMeal, saveMeal, deleteMeal, requestPersistOnce,
   splitLegacyNote,
 } from './meals.js';
 import { mountRating } from './rating.js';
 import { processPhoto } from './image.js';
-import { toDateTimeLocal, fromDateTimeLocal } from './time.js';
+import { toDateTimeLocal } from './time.js';
 import { newId } from './db.js';
+import { createSheet, createDraftStore, timeFromInput } from './sheet.js';
 
-const DRAFT_KEY = 'photo-diary.mealDraft';
+const drafts = createDraftStore('photo-diary.mealDraft');
 
 let els = null;
+let dialog = null;       // shared open/close plumbing (js/sheet.js)
 let feeling = null;      // rating control, see initMealSheet()
 let sheet = null;        // per-open state, see openSheet()
 let sheetSession = 0;    // ignores photo results from a closed sheet
@@ -60,9 +64,7 @@ function setSlot(id) {
 // takenAt from the time field. Keeps the exact original timestamp while the
 // minute shown hasn't changed; an emptied field falls back to it too.
 function currentTakenAt() {
-  const value = els.time.value;
-  if (value === toDateTimeLocal(sheet.originalTakenAt)) return sheet.originalTakenAt;
-  return fromDateTimeLocal(value) ?? sheet.originalTakenAt;
+  return timeFromInput(els.time.value, sheet.originalTakenAt);
 }
 
 function canSave() {
@@ -100,7 +102,7 @@ function showPreview() {
 
 function writeDraft() {
   if (!sheet) return;
-  const draft = {
+  drafts.write({
     mode: sheet.mode,
     id: sheet.record?.id ?? null,
     title: els.mealTitle.value,
@@ -110,29 +112,7 @@ function writeDraft() {
     slotTouched: sheet.slotTouched,
     takenAt: currentTakenAt(),
     lostPhoto: sheet.photoChanged && Boolean(sheet.photoBlob),
-  };
-  try {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  } catch {
-    // Draft is best effort.
-  }
-}
-
-function readDraft() {
-  try {
-    const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null');
-    return draft && typeof draft === 'object' ? draft : null;
-  } catch {
-    return null;
-  }
-}
-
-function clearDraft() {
-  try {
-    sessionStorage.removeItem(DRAFT_KEY);
-  } catch {
-    // ignore
-  }
+  });
 }
 
 // --- Open / close -----------------------------------------------------------------
@@ -171,21 +151,17 @@ function openSheet({ mode, record = null, draft = null }) {
   showPreview();
   updateControls();
 
-  if (!els.dialog.open) els.dialog.showModal();
+  dialog.open();
   writeDraft();
 }
 
-// Cleans up right away instead of waiting for the async 'close' event, so
-// the draft is gone before anything else runs.
 function closeSheet() {
-  if (els.dialog.open) els.dialog.close();
-  onSheetClosed();
+  dialog.close();
 }
 
-// Runs on every close (Save, Delete, Cancel, Escape, backdrop). Idempotent:
-// closeSheet() calls it directly and the 'close' event calls it again.
+// Runs once per open on every close (Save, Delete, Cancel, Escape,
+// backdrop); see createSheet() in js/sheet.js.
 function onSheetClosed() {
-  if (els.dialog.open) return; // a late 'close' event after a quick reopen
   sheetSession += 1;
   if (sheet?.previewUrl) URL.revokeObjectURL(sheet.previewUrl);
   sheet = null;
@@ -195,7 +171,7 @@ function onSheetClosed() {
   feeling.value = null;
   els.note.value = '';
   setError('');
-  clearDraft();
+  drafts.clear();
 }
 
 // --- Actions ------------------------------------------------------------------------
@@ -298,12 +274,12 @@ async function onDelete() {
 }
 
 async function restoreDraft() {
-  const draft = readDraft();
+  const draft = drafts.read();
   if (!draft) return;
   if (draft.mode === 'edit') {
     const record = draft.id ? await getMeal(draft.id).catch(() => null) : null;
     if (!record) {
-      clearDraft();
+      drafts.clear();
       return;
     }
     openSheet({ mode: 'edit', record, draft });
@@ -329,10 +305,10 @@ export async function openMealForEdit(id) {
 }
 
 export function initMealSheet() {
-  const dialog = document.getElementById('meal-sheet');
-  if (!dialog) return;
+  const dialogEl = document.getElementById('meal-sheet');
+  if (!dialogEl) return;
+  dialog = createSheet(dialogEl, { onClosed: onSheetClosed });
   els = {
-    dialog,
     form: document.getElementById('meal-form'),
     heading: document.getElementById('meal-sheet-title'),
     mealTitle: document.getElementById('meal-title'),
@@ -363,9 +339,6 @@ export function initMealSheet() {
   els.libraryInput.addEventListener('change', onPhotoPicked);
   els.removePhoto.addEventListener('click', onRemovePhoto);
   els.delete.addEventListener('click', onDelete);
-  for (const btn of dialog.querySelectorAll('[data-sheet-close]')) {
-    btn.addEventListener('click', closeSheet);
-  }
 
   els.mealTitle.addEventListener('input', () => {
     updateControls();
@@ -388,14 +361,6 @@ export function initMealSheet() {
     if (!sheet.slotTouched) setSlot(defaultSlotFor(currentTakenAt()));
     writeDraft();
   });
-
-  // Backdrop click: the form fills the dialog, so only the backdrop area
-  // reports the <dialog> itself as the target.
-  dialog.addEventListener('click', (event) => {
-    if (event.target === dialog) closeSheet();
-  });
-  // Escape fires 'cancel' and then closes; 'close' does the cleanup.
-  dialog.addEventListener('close', onSheetClosed);
 
   restoreDraft();
 }

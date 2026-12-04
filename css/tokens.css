@@ -21,8 +21,10 @@
   --danger: #f87171;
   --success: #4ade80;
 
-  /* Ring timer (neutral: no meaning beyond "progress") */
-  --ring-track: var(--bg-elevated);
+  /* Ring timer (neutral: no meaning beyond "progress"). The track is the
+     border colour so the groove shows on cards (--bg-elevated) in both
+     themes. */
+  --ring-track: var(--border);
   --ring-progress: var(--accent);
 
   /* Spacing scale */
@@ -66,10 +68,14 @@
   --icon-size: 1.5rem;
   --ring-size: min(260px, 72vw);
   --ring-stroke: 14; /* SVG user units, viewBox is 240 */
+  --ring-size-compact: min(176px, 48vw); /* Home fast card */
+  --text-ring-compact: var(--text-xl);   /* H:MM:SS inside the compact ring */
+  --ring-complete: var(--success);       /* goal reached */
 
   /* Forms */
   --text-input: 1rem;            /* must stay >= 16px or iOS zooms on focus */
   --textarea-min-height: 5.5rem;
+  --input-narrow: 7rem;          /* short numeric fields (custom fast hours) */
 
   /* Sheet (dialog) */
   --overlay: rgb(2 6 23 / 0.6);
@@ -122,8 +128,4 @@
   --success: #15803d;
   --overlay: rgb(15 23 42 / 0.4);
   --shadow-floating: 0 6px 20px rgb(15 23 42 / 0.18);
-
-  /* --bg-elevated is white in light mode, same as cards, so the ring track
-     would vanish against them: use the border colour as the groove. */
-  --ring-track: var(--border);
 }

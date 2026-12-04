@@ -9,7 +9,7 @@
 //   photos/<id>.jpg    meal photoBlob (stored, no compression)
 //   thumbs/<id>.jpg    meal thumbBlob (stored)
 // Meal records in data.json have their blobs replaced by "photo"/"thumb"
-// paths. Settings are a safe allowlist (theme, protocol): no keys/secrets.
+// paths. Settings are a safe allowlist (theme, protocol, customFastHours): no keys/secrets.
 //
 // Memory: meals are read 25 at a time, each photo goes into the zip as it
 // is read, and zip output chunks are folded into Blob parts every few MB,
@@ -23,7 +23,7 @@ export const BACKUP_FORMAT_VERSION = 1;
 
 // The only settings that go into a backup. Never add secrets (AI key,
 // endpoint) here.
-export const BACKUP_SETTINGS_KEYS = Object.freeze(['theme', 'protocol']);
+export const BACKUP_SETTINGS_KEYS = Object.freeze(['theme', 'protocol', 'customFastHours']);
 
 // Stores other than meals: small records, no blobs.
 export const PLAIN_STORES = Object.freeze([STORES.fasts, STORES.workouts, STORES.weighIns, STORES.rules]);

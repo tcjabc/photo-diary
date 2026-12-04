@@ -63,12 +63,13 @@
       <button type="button" class="icon-button" data-dismiss aria-label="Remind me tomorrow">×</button>
     </aside>
 
-    <!-- Fast card: placeholder. The fasting timer renders into #home-fast-body. -->
+    <!-- Fast card (js/fast-card.js renders the chip and #home-fast-body). -->
     <section class="home-section card home-fast" id="home-fast" aria-labelledby="home-fast-title">
-      <h2 id="home-fast-title">Fast</h2>
-      <div id="home-fast-body">
-        <p class="placeholder">Fasting timer coming soon</p>
-      </div>
+      <header class="fast-head">
+        <h2 id="home-fast-title">Fast</h2>
+        <span class="chip status-chip" id="home-fast-chip"></span>
+      </header>
+      <div class="fast-body" id="home-fast-body"></div>
     </section>
 
     <section class="home-section" aria-labelledby="home-today-title">
@@ -90,7 +91,7 @@
       <h1 id="diary-title">Diary</h1>
     </header>
     <div id="meal-list"></div>
-    <button type="button" class="load-more" id="meal-load-more" hidden>Show older</button>
+    <button type="button" class="load-more" id="meal-load-more" hidden>Load more</button>
   </section>
 
   <section data-view="settings" aria-labelledby="settings-title" hidden>
@@ -108,9 +109,12 @@
 
     <h2>Fasting</h2>
     <ul class="settings-list">
-      <li class="settings-row">
-        <span>Protocol</span>
-        <span class="settings-value" id="setting-protocol"></span>
+      <li class="settings-row is-stacked">
+        <fieldset class="field">
+          <legend class="field-label">Default protocol for new fasts</legend>
+          <div id="setting-protocol"></div>
+          <p class="form-error" id="setting-protocol-error" role="alert" hidden></p>
+        </fieldset>
       </li>
     </ul>
 
@@ -177,9 +181,7 @@
       </button>
     </li>
     <li role="none">
-      <button type="button" class="fab-menu-item" role="menuitem" data-action="start-fast" aria-disabled="true">
-        Start fast <span class="badge">Soon</span>
-      </button>
+      <button type="button" class="fab-menu-item" role="menuitem" data-action="fast">Start fast</button>
     </li>
   </ul>
   <button type="button" class="fab" id="fab" aria-label="Quick log" aria-haspopup="menu" aria-expanded="false" aria-controls="fab-menu">
@@ -243,6 +245,42 @@
       <button type="button" class="danger" id="meal-delete" hidden>Delete</button>
       <button type="button" data-sheet-close>Cancel</button>
       <button type="submit" class="primary" id="meal-save" disabled>Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Start / end / edit fast sheet (js/fast-sheet.js). -->
+<dialog class="sheet" id="fast-sheet" aria-labelledby="fast-sheet-title">
+  <form class="sheet-body" id="fast-form" method="dialog" novalidate>
+    <header class="sheet-header">
+      <h2 class="sheet-title" id="fast-sheet-title">Start fast</h2>
+      <button type="button" class="icon-button" data-sheet-close aria-label="Close" autofocus>×</button>
+    </header>
+
+    <p class="sheet-intro" id="fast-intro" hidden></p>
+
+    <fieldset class="field" id="fast-protocol-field">
+      <legend class="field-label">Protocol</legend>
+      <div id="fast-protocol"></div>
+    </fieldset>
+
+    <div class="field" id="fast-start-field">
+      <label class="field-label" for="fast-start">Start time</label>
+      <input class="input" type="datetime-local" id="fast-start">
+    </div>
+
+    <div class="field" id="fast-end-field">
+      <label class="field-label" for="fast-end">End time</label>
+      <input class="input" type="datetime-local" id="fast-end">
+    </div>
+
+    <p class="sheet-summary" id="fast-summary" hidden></p>
+    <p class="form-error" id="fast-error" role="alert" hidden></p>
+
+    <div class="button-row sheet-actions">
+      <button type="button" class="danger" id="fast-remove" hidden>Delete</button>
+      <button type="button" data-sheet-close>Cancel</button>
+      <button type="submit" class="primary" id="fast-submit">Start</button>
     </div>
   </form>
 </dialog>

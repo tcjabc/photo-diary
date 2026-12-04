@@ -6,13 +6,15 @@
 import { initTheme } from './theme.js';
 import { initInstallHint } from './install-hint.js';
 import { initMealSheet } from './meal-sheet.js';
+import { initFastSheet } from './fast-sheet.js';
+import { initFastCard } from './fast-card.js';
+import { initFastSettings } from './fast-settings.js';
 import { initDiary } from './diary.js';
 import { initHome } from './home.js';
 import { initFab } from './fab.js';
 import { initUpdates } from './updates.js';
 import { initBackupUi } from './backup-ui.js';
 import { initBackupReminder } from './backup-reminder.js';
-import { getSetting } from './settings.js';
 
 const VIEWS = ['home', 'diary', 'settings'];
 const DEFAULT_VIEW = 'home';
@@ -37,23 +39,20 @@ function showView(name) {
   window.dispatchEvent(new CustomEvent('viewchange', { detail: { view: name } }));
 }
 
-function renderSettingsPlaceholder() {
-  const protocolEl = document.getElementById('setting-protocol');
-  if (protocolEl) protocolEl.textContent = getSetting('protocol');
-}
-
 initTheme();
 initInstallHint();
 initMealSheet();
+initFastSheet();
 // Feature modules before the first showView, so they hear the first
 // 'viewchange'.
 initDiary();
 initHome();
+initFastCard();
 initFab();
 initUpdates();
 initBackupUi();
 initBackupReminder();
-renderSettingsPlaceholder();
+initFastSettings();
 
 window.addEventListener('hashchange', () => showView(viewFromHash()));
 showView(viewFromHash());

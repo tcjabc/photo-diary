@@ -11,6 +11,7 @@
 import { STORES, countMatching } from './db.js';
 import { getSetting, setSetting } from './settings.js';
 import { MEALS_CHANGED } from './meals.js';
+import { FASTS_CHANGED } from './fasts.js';
 import { createBackup, countEntries, BACKUP_SAVED } from './backup.js';
 import { readBackup, importBackup, BackupError } from './restore.js';
 import { formatDateTime, formatRelative } from './time.js';
@@ -286,16 +287,16 @@ function summaryLines(plan) {
   if (!total) return ['The backup is empty.'];
   lines.push(fresh === total
     ? 'All of it is new on this device.'
-    : `${fresh} new, ${total - fresh} already on this device.`);
-  return lines;
+    : `${fresh} new, ${total - fresh} already on this device or not imported.`);
+  return [...lines, ...(plan.notes ?? [])];
 }
 
-function resultText({ added, skipped }) {
+function resultText({ added, skipped, notes = [] }) {
   const meals = `Imported ${plural(added.meals, STORE_NOUNS.meals)}, skipped ${skipped.meals} already present.`;
   const others = Object.keys(added)
     .filter((name) => name !== STORES.meals && (added[name] || skipped[name]))
     .map((name) => `${plural(added[name], STORE_NOUNS[name])} imported, ${skipped[name]} skipped.`);
-  return [meals, ...others].join(' ');
+  return [meals, ...others, ...notes].join(' ');
 }
 
 async function startRestore(file) {
@@ -398,9 +399,11 @@ export function initBackupUi() {
     if (file) startRestore(file);
   });
 
-  window.addEventListener(MEALS_CHANGED, () => {
-    if (active) renderCounts();
-  });
+  for (const name of [MEALS_CHANGED, FASTS_CHANGED]) {
+    window.addEventListener(name, () => {
+      if (active) renderCounts();
+    });
+  }
   document.addEventListener('visibilitychange', () => {
     if (active && document.visibilityState === 'visible') renderStatus();
   });

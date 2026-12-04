@@ -15,8 +15,19 @@
 // image files are extracted per batch of meals with fflate's `filter`, so
 // only ~25 meals' images are decoded at a time. Settings in a backup are
 // ignored (v1).
+//
+// Fasts get their own rules (planFasts below): records with bad times or
+// targets are skipped, and a restore never creates a second active fast.
+// An active fast from the backup is skipped when one is already running
+// here; with none running, one that started more than 48 h before the
+// import is imported as ended at the backup's export time. Every rule
+// that changes what is imported adds a line to the summary.
 import { STORES, getAllKeys, addMany } from './db.js';
 import { notifyMealsChanged } from './meals.js';
+import {
+  isValidFastRecord, isCompleted, getActiveFast, importFasts, notifyFastsChanged, protocolLabel,
+} from './fasts.js';
+import { formatDateTime } from './time.js';
 import { BACKUP_APP, BACKUP_FORMAT_VERSION, PLAIN_STORES, MEAL_BATCH, loadZipLibrary } from './backup.js';
 
 // An error whose message is meant for the user.
@@ -26,6 +37,63 @@ const NOT_A_BACKUP = "This file isn't a Photo Diary backup.";
 const DAMAGED = "This backup file is damaged and can't be read. Try another copy.";
 
 const ALL_STORES = [STORES.meals, ...PLAIN_STORES];
+
+// An active fast in a backup older than this is imported as ended.
+const STALE_ACTIVE_MS = 48 * 60 * 60 * 1000;
+
+function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+// Applies the fast rules to the backup's new fast records (ids not on this
+// device). Returns { fresh, notes }: the records to add (some adjusted)
+// and summary lines for the user.
+async function planFasts(fresh, { exportedAtMs, now }) {
+  const notes = [];
+  const valid = [];
+  let invalid = 0;
+  for (const r of fresh) {
+    if (!isValidFastRecord(r)) {
+      invalid += 1;
+      continue;
+    }
+    const record = { ...r, endedAt: r.endedAt ?? null };
+    record.completed = record.endedAt !== null && isCompleted(record);
+    valid.push(record);
+  }
+  if (invalid) {
+    notes.push(`${plural(invalid, 'fast has', 'fasts have')} invalid times or targets and won't be imported.`);
+  }
+
+  const ended = valid.filter((r) => r.endedAt !== null);
+  const active = valid.filter((r) => r.endedAt === null).sort((a, b) => b.startedAt - a.startedAt);
+  if (!active.length) return { fresh: valid, notes };
+
+  const out = [...ended];
+  if (await getActiveFast()) {
+    notes.push(`${plural(active.length, 'fast in progress', 'fasts in progress')} won't be imported, because a fast is already running on this device.`);
+    return { fresh: out, notes };
+  }
+
+  const [keep, ...extra] = active;
+  if (extra.length) {
+    notes.push(`${plural(extra.length, 'older fast in progress', 'older fasts in progress')} won't be imported (only one fast can run at a time).`);
+  }
+  if (now - keep.startedAt > STALE_ACTIVE_MS) {
+    const target = keep.startedAt + keep.protocolMinutes * 60000;
+    const endedAt = Number.isFinite(exportedAtMs) && exportedAtMs > keep.startedAt && exportedAtMs <= now
+      ? exportedAtMs
+      : Math.min(target, now);
+    const record = { ...keep, endedAt };
+    record.completed = isCompleted(record);
+    out.push(record);
+    notes.push(`The ${protocolLabel(keep.protocolMinutes)} fast in progress in this backup started more than 48 hours ago, so it will be imported as ended at ${formatDateTime(endedAt)}.`);
+  } else {
+    out.push(keep);
+    notes.push(`The fast in progress in this backup (started ${formatDateTime(keep.startedAt)}) will continue on this device.`);
+  }
+  return { fresh: out, notes };
+}
 
 function isZip(bytes) {
   // Local file header "PK\x03\x04", or an empty archive "PK\x05\x06".
@@ -182,18 +250,25 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
     await new Promise((resolve) => setTimeout(resolve, 0)); // let the UI paint
   }
 
+  const exportedAtMs = Number.isFinite(data.exportedAtMs) ? data.exportedAtMs : Date.parse(data.exportedAt) || null;
+
   // What's new (id not on this device yet).
   const perStore = {};
+  let notes = [];
   for (const name of ALL_STORES) {
     const existing = new Set(await getAllKeys(name));
-    const fresh = records[name].filter((r) => !existing.has(r.id));
+    let fresh = records[name].filter((r) => !existing.has(r.id));
+    if (name === STORES.fasts) {
+      ({ fresh, notes } = await planFasts(fresh, { exportedAtMs, now: Date.now() }));
+    }
     perStore[name] = { total: records[name].length, new: fresh.length, fresh };
   }
 
   return {
     bytes,
     entries,
-    exportedAtMs: Number.isFinite(data.exportedAtMs) ? data.exportedAtMs : Date.parse(data.exportedAt) || null,
+    notes,
+    exportedAtMs,
     appVersion: typeof data.appVersion === 'string' ? data.appVersion : null,
     photos: meals.filter((m) => m.photo !== undefined).length,
     images: imageCount,
@@ -223,12 +298,26 @@ export async function importBackup(plan, { onProgress = () => {} } = {}) {
     skipped[name] = plan.stores[name].total - plan.stores[name].new;
   }
 
+  const notes = [];
+  const notify = () => {
+    // Refresh every view after any import (a fasts-only import included).
+    if (Object.values(added).some((n) => n > 0)) {
+      notifyMealsChanged({ action: 'import' });
+      notifyFastsChanged({ action: 'import' });
+    }
+  };
+
   for (const name of PLAIN_STORES) {
     const fresh = plan.stores[name].fresh;
     if (!fresh.length) continue;
-    const result = await addMany(name, fresh);
+    // Fasts: the "never two active fasts" check is repeated in the write
+    // transaction, in case a fast was started after the summary.
+    const result = name === STORES.fasts ? await importFasts(fresh) : await addMany(name, fresh);
     added[name] += result.added;
-    skipped[name] += result.skipped;
+    skipped[name] += result.skipped + (result.skippedActive ?? 0);
+    if (result.skippedActive) {
+      notes.push("A fast in progress wasn't imported, because a fast is now running on this device.");
+    }
   }
 
   const meals = plan.stores[STORES.meals].fresh;
@@ -245,10 +334,10 @@ export async function importBackup(plan, { onProgress = () => {} } = {}) {
     }
   } catch (err) {
     // Earlier batches are already saved: report them with the error.
-    err.partial = { added, skipped };
+    err.partial = { added, skipped, notes };
     throw err;
   } finally {
-    if (added[STORES.meals] > 0) notifyMealsChanged({ action: 'import' });
+    notify();
   }
-  return { added, skipped };
+  return { added, skipped, notes };
 }

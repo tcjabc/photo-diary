@@ -1,15 +1,30 @@
 // Floating "+" button with a quick-log menu (Home and Diary; hidden on
 // Settings). Menu items: Log meal (opens the shared meal sheet), Log
-// workout and Start fast (disabled, "Soon").
+// workout (disabled, "Soon") and Start fast / End fast (the fast sheet).
+// Labels that depend on state (LABELS) are refreshed every time the menu
+// opens: first from the cached active fast, then from IndexedDB.
 //
 // Closes on: choosing an item, a tap outside, Escape (focus returns to the
 // FAB), or leaving to a view without the FAB.
 import { openNewMeal } from './meal-sheet.js';
+import { openFastAction } from './fast-sheet.js';
+import { peekActiveFast, getActiveFast } from './fasts.js';
 
 const VIEWS_WITH_FAB = new Set(['home', 'diary']);
 
 const ACTIONS = {
   'log-meal': openNewMeal,
+  fast: openFastAction,
+};
+
+const fastLabel = (active) => (active ? 'End fast' : 'Start fast');
+
+// data-action -> { now(): label from cached state, load(): Promise<label> }
+const LABELS = {
+  fast: {
+    now: () => fastLabel(peekActiveFast()),
+    load: () => getActiveFast().then(fastLabel),
+  },
 };
 
 let els = null;
@@ -26,7 +41,19 @@ function allItems() {
   return [...els.menu.querySelectorAll('[role="menuitem"]')];
 }
 
+function refreshLabels() {
+  for (const [action, label] of Object.entries(LABELS)) {
+    const item = els.menu.querySelector(`[data-action="${action}"]`);
+    if (!item) continue;
+    item.textContent = label.now();
+    label.load().then((text) => {
+      item.textContent = text;
+    }).catch(() => {});
+  }
+}
+
 function openMenu() {
+  refreshLabels();
   els.menu.hidden = false;
   els.fab.setAttribute('aria-expanded', 'true');
   els.fab.setAttribute('aria-label', 'Close quick log menu');

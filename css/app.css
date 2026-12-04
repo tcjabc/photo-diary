@@ -217,6 +217,12 @@ button:disabled {
   border-top: var(--border-width) solid var(--border);
 }
 
+.settings-row.is-stacked {
+  display: block;
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-1);
+}
+
 .settings-value {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -328,6 +334,7 @@ button:disabled {
 
 .link-button {
   min-height: var(--tap-target);
+  min-width: var(--tap-target);
   padding: 0 var(--space-2);
   border-color: transparent;
   background: transparent;
@@ -565,6 +572,32 @@ textarea.input {
   margin-top: 0;
 }
 
+/* Short context line under a sheet title, and a live result line above
+   the actions (fast sheet). */
+.sheet-intro,
+.sheet-summary {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.sheet-summary {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+/* --- Protocol picker (js/protocol-picker.js) --------------------------------------- */
+
+.protocol-hours {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+.input-narrow {
+  max-width: var(--input-narrow);
+}
+
 /* --- Meal photo in the sheet ------------------------------------------------------- */
 
 .photo-block {
@@ -701,14 +734,107 @@ textarea.input {
   margin-top: 0;
 }
 
-/* Fast card: placeholder today; the fasting timer fills #home-fast-body. */
-.home-fast h2 {
-  margin: 0 0 var(--space-2);
+/* Fast card (js/fast-card.js): header with a status chip, then either
+   "Not fasting" + Start, or the compact ring + times + End/Edit. */
+.fast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.home-fast .fast-head h2 {
+  margin: 0;
+}
+
+.status-chip:empty {
+  display: none;
+}
+
+.status-chip[data-state="fasting"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.status-chip[data-state="goal"] {
+  border-color: var(--ring-complete);
+  color: var(--ring-complete);
+}
+
+.status-chip[data-state="none"] {
+  color: var(--text-muted);
 }
 
 .home-fast .placeholder {
   margin: 0;
   text-align: left;
+}
+
+.fast-body p {
+  margin: 0;
+}
+
+.fast-status {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.fast-detail {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.fast-wide {
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+/* Active fast: everything centred under the ring. */
+.fast-body.is-active {
+  text-align: center;
+}
+
+.fast-ring {
+  --ring-size: var(--ring-size-compact);
+  margin: var(--space-2) auto var(--space-3);
+}
+
+.fast-ring .ring-center {
+  padding: var(--space-3);
+}
+
+.fast-ring .ring-label {
+  font-size: var(--text-xs);
+}
+
+.fast-ring .ring-value {
+  font-size: var(--text-ring-compact);
+}
+
+.ring.is-complete {
+  --ring-progress: var(--ring-complete);
+}
+
+.fast-remaining {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.fast-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.fast-actions .primary {
+  flex: 1;
+}
+
+.timeline-fast .timeline-dot {
+  background: var(--ring-complete);
 }
 
 .view-link {

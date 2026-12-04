@@ -1,4 +1,5 @@
-// Home ("My day"): Fast card (placeholder), Today and Yesterday timelines,
+// Home ("My day"): Today and Yesterday timelines (the Fast card above them
+// is js/fast-card.js),
 // and a link to the full Diary.
 //
 // - Timelines are built from js/entries.js (all entry sources merged), so
