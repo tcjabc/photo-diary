@@ -1,6 +1,6 @@
 # Handoff 04: Meal titles, details and feeling rating
 
-App version: `2026.12.04-3`. Commit: "Add meal titles, details and feeling rating" (not pushed when this was written). Builds on handoff 03 (Home, FAB, version display), which is live.
+App version: `2026.12.04-4`. Commits: "Add meal titles, details and feeling rating" (`2026.12.04-3`, pushed) and "Pre-fill title when editing older meals" (`2026.12.04-4`). Builds on handoff 03 (Home, FAB, version display), which is live.
 
 ## What shipped
 
@@ -36,7 +36,7 @@ App version: `2026.12.04-3`. Commit: "Add meal titles, details and feeling ratin
 | `js/diary.js`, `js/home.js`, `js/entries.js` | Cards use `describeMeal` + `entryText`. Timeline entries are now `{ title, meta, chip, details, thumbBlob }` instead of `{ label, note }`. |
 | `index.html` | Sheet fields in the new order. |
 | `css/app.css`, `css/tokens.css` | `.entry-text/-title/-meta/-details`, `.chip`, `.rating*`. Tokens: `--title-lines`, `--details-lines`, `--rating-step-size`. `--note-lines` and `--note-lines-row` were removed, along with the old `.meal-meta/.meal-slot/.meal-note` and `.timeline-text/.timeline-note` rules. |
-| `sw.js`, `js/version.js` | `rating.js` and `entry-text.js` added to `APP_SHELL`; version `2026.12.04-3`. |
+| `sw.js`, `js/version.js` | `rating.js` and `entry-text.js` added to `APP_SHELL`; version `2026.12.04-3`, then `2026.12.04-4` for the legacy pre-fill. |
 
 ## Decisions
 
@@ -47,7 +47,7 @@ App version: `2026.12.04-3`. Commit: "Add meal titles, details and feeling ratin
 
 ## Gotchas
 
-- **Older note-only entries can't be re-saved without a title or photo.** The edit sheet opens them with an empty title (the note is in Details), and Save stays disabled until a title or photo is added; Delete still works. This follows the "title OR photo" rule. If it's annoying, a small change would pre-fill the title from the note's first line when an untitled entry is opened.
+- **Editing an older note-only entry pre-fills the form:** the note's first line goes into the title and the remaining lines into Details (`splitLegacyNote` in `js/meals.js`, which the lists also use). Saving it gives the entry a real title, so it can be re-saved without adding anything. Nothing changes in storage until the user taps Save.
 - **The CLAUDE.md/ROADMAP.md sections the build prompt mentioned** ("Logging prompts", the updated meals data model, "Entry titles and feelings") weren't in the repo when this was built. I added them from the build prompt's wording.
 - After this deploy, Settings → Check for updates should show "Update ready, tap to reload". That's the first real test of the update flow from handoff 03 (iPhone test 12 there).
 
@@ -57,12 +57,12 @@ Unchanged from handoff 03: fasting timer in the Home Fast card and "Start fast",
 
 ## iPhone test list
 
-1. Settings → Check for updates shows "Update ready, tap to reload". Tap it: the app reloads once and shows "Version 2026.12.04-3". (This also confirms Safari detects a `version.js`-only change.)
+1. Settings → Check for updates shows "Update ready, tap to reload". Tap it: the app reloads once and shows "Version 2026.12.04-4". (This also confirms Safari detects a `version.js`-only change.)
 2. + → Log meal. The fields appear in this order: What did you have?, photo buttons, Meal, Time, How did you feel?, Details. Nothing sticks out past the right edge, including the Time field.
 3. Save stays disabled until you type a title or add a photo.
 4. Tap the 3: "Satisfied" appears below. Tap 3 again: it clears to "Optional". The steps are easy to hit.
 5. Type a title, set a feeling and details, then tap Take photo. If iOS reloads the app while the camera is open, the sheet comes back with the title, feeling and details still filled in.
 6. Save a title-only meal, a photo-only meal, and one with both. On Home and in Diary, the title is the main text, the slot (and time in Diary) is underneath, the feeling chip appears when set, and details show as one line.
-7. An older meal logged before this update shows its note's first line as the title.
+7. An older meal logged before this update shows its note's first line as the title. Open it: the title holds that first line, Details holds the rest, and Save is enabled.
 8. Edit a meal, change or clear its feeling, and save. The card updates. Delete one: it disappears from both Home and Diary.
 9. Airplane mode: close and reopen the app. Everything still loads.

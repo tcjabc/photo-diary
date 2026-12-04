@@ -55,9 +55,18 @@ export function describeMeal(meal) {
   const note = meal.note?.trim() ?? '';
   const slot = slotLabel(meal.slot);
   if (title) return { title, slot, details: note, feeling: feelingLabel(meal.feeling) };
-  const firstLine = note.split(/\r?\n/)[0].trim();
+  const { title: firstLine } = splitLegacyNote(note);
   if (firstLine) return { title: firstLine, slot, details: '', feeling: feelingLabel(meal.feeling) };
   return { title: slot, slot: null, details: '', feeling: feelingLabel(meal.feeling) };
+}
+
+// An untitled entry's note split into its first line (used as the title)
+// and the remaining lines (the details). Lists show the first line as the
+// title; the edit sheet pre-fills Title and Details the same way, so saving
+// an older entry gives it a real title.
+export function splitLegacyNote(note) {
+  const lines = (note ?? '').trim().split(/\r?\n/);
+  return { title: lines[0].trim(), details: lines.slice(1).join('\n').trim() };
 }
 
 // Pre-selected slot from the local time of `ms`:

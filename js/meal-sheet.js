@@ -16,6 +16,7 @@
 //   restored (Blobs aren't in the draft); the sheet says so.
 import {
   SLOTS, FEELING_LABELS, defaultSlotFor, getMeal, saveMeal, deleteMeal, requestPersistOnce,
+  splitLegacyNote,
 } from './meals.js';
 import { mountRating } from './rating.js';
 import { processPhoto } from './image.js';
@@ -156,9 +157,13 @@ function openSheet({ mode, record = null, draft = null }) {
 
   const takenAt = sheet.originalTakenAt;
   els.heading.textContent = mode === 'edit' ? 'Edit meal' : 'New meal';
-  els.mealTitle.value = draft?.title ?? record?.title ?? '';
+  // An older entry with only a note opens with its first line as the title
+  // and the rest as details, matching how the lists show it.
+  const legacy = !draft && record && !record.title?.trim() && record.note?.trim()
+    ? splitLegacyNote(record.note) : null;
+  els.mealTitle.value = draft?.title ?? legacy?.title ?? record?.title ?? '';
   feeling.value = draft ? draft.feeling : record?.feeling;
-  els.note.value = draft?.note ?? record?.note ?? '';
+  els.note.value = draft?.note ?? legacy?.details ?? record?.note ?? '';
   els.time.value = toDateTimeLocal(takenAt);
   setSlot(draft?.slot ?? record?.slot ?? defaultSlotFor(takenAt));
   els.delete.hidden = mode !== 'edit';

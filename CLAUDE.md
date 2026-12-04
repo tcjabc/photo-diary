@@ -40,7 +40,7 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
 ## Data model (sketch)
 - fasts: id, startedAt, endedAt|null, protocolMinutes, completed
 - meals: id, takenAt (epoch ms), slot ('breakfast'|'lunch'|'dinner'|'snack'), title?, feeling? (integer 1-5), note? (shown as "Details"), photoBlob?, thumbBlob?, aiAnalysis?, fastId?
-  - New and edited meals have a title or a photo. Older entries may have only a note: lists show its first line as the title.
+  - New and edited meals have a title or a photo. Older entries may have only a note: lists show its first line as the title, and the edit sheet pre-fills Title with that line and Details with the rest (`splitLegacyNote`).
   - Feeling labels live in one constant, `FEELING_LABELS` in `js/meals.js` (1 Hungry, 2 Slightly hungry, 3 Satisfied, 4 Full, 5 Bloated).
   - title and feeling aren't indexed, so adding them needed no DB version bump.
 - workouts: id, date, name, durationMin?, note? (quick note + duration only)
