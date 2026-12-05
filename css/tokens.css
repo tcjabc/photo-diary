@@ -27,6 +27,19 @@
   --ring-track: var(--border);
   --ring-progress: var(--accent);
 
+  /* Fast phases (js/fast-card.js). Fasting is blue and fills the ring;
+     the eating window is amber and drains it; goal reached is green
+     (--ring-complete). *-text are the AA text variants (chip, glyph),
+     *-soft the tinted chip backgrounds. */
+  --fast: var(--accent);
+  --fast-text: var(--accent);
+  --fast-soft: rgb(56 189 248 / 0.14);
+  --eat: #fbbf24;
+  --eat-text: #fbbf24;
+  --eat-soft: rgb(251 191 36 / 0.14);
+  --fast-track: #475569;         /* lighter than --border, so an empty ring still reads on dark cards */
+  --fast-glyph-size: 1.125rem;   /* glyph inside the 44px mini ring */
+
   /* Spacing scale */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -144,6 +157,12 @@
   --on-accent: #ffffff;
   --danger: #dc2626;
   --success: #15803d;
+  --fast-text: #0369a1;          /* --accent is 4.1:1 on white; text needs 4.5:1 */
+  --fast-soft: rgb(2 132 199 / 0.1);
+  --eat: #d97706;
+  --eat-text: #92400e;          /* amber-800: 6.3:1 on its tint over white */
+  --eat-soft: rgb(217 119 6 / 0.12);
+  --fast-track: var(--border);
   --overlay: rgb(15 23 42 / 0.4);
   --shadow-floating: 0 6px 20px rgb(15 23 42 / 0.18);
 }

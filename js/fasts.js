@@ -102,6 +102,69 @@ export function fastProgress(fast, now = Date.now()) {
   };
 }
 
+// --- Phase (Fast widget) ------------------------------------------------------------
+
+const DAY = 24 * 60 * MINUTE;
+
+// How long "Window closed" shows after the eating window ends; after that
+// the widget is idle ("Not fasting").
+export const CLOSED_FOR_MS = DAY;
+
+// The fast phase at `now`, from the fast records alone (pure: nothing is
+// stored or remembered, so any render, reload or resume gets the same
+// answer).
+//   fasting  a fast is active (goalReached once elapsed >= target)
+//   eating   no active fast; the eating window after the most recent ended
+//            fast is open: it opens at that fast's endedAt and lasts 24 h
+//            minus its protocolMinutes (16:8 -> 8 h). now === windowEnd is
+//            already closed.
+//   closed   no active fast; the window ended less than CLOSED_FOR_MS ago
+//   idle     no fasts, the window is older than that, or the last fast's
+//            target was 24 h or more (no window at all)
+// Returns { phase, goalReached, active, lastEnded, progress (active fast,
+// see fastProgress), windowStart, windowEnd, windowLength, remaining
+// (eating), sinceEnd (closed) }; window fields are null when there is no
+// window.
+export function getFastPhase(now, fasts) {
+  const list = Array.isArray(fasts) ? fasts : [];
+  const active = newest(list.filter((f) => f.endedAt == null));
+  const lastEnded = list
+    .filter((f) => f.endedAt != null)
+    .reduce((best, f) => (!best || f.endedAt > best.endedAt ? f : best), null);
+  const out = {
+    phase: 'idle',
+    goalReached: false,
+    active,
+    lastEnded,
+    progress: null,
+    windowStart: null,
+    windowEnd: null,
+    windowLength: null,
+    remaining: null,
+    sinceEnd: null,
+  };
+  if (active) {
+    out.phase = 'fasting';
+    out.progress = fastProgress(active, now);
+    out.goalReached = out.progress.goalReached;
+    return out;
+  }
+  if (!lastEnded) return out;
+  const length = DAY - lastEnded.protocolMinutes * MINUTE;
+  if (length <= 0) return out;
+  out.windowStart = lastEnded.endedAt;
+  out.windowLength = length;
+  out.windowEnd = lastEnded.endedAt + length;
+  if (now < out.windowEnd) {
+    out.phase = 'eating';
+    out.remaining = out.windowEnd - Math.max(now, out.windowStart);
+  } else if (now - out.windowEnd < CLOSED_FOR_MS) {
+    out.phase = 'closed';
+    out.sinceEnd = now - out.windowEnd;
+  }
+  return out;
+}
+
 // Card text for an ended fast (Home timeline and Diet).
 export function describeFast(fast) {
   return {
@@ -139,16 +202,14 @@ export function getFast(id) {
   return get(STORES.fasts, id);
 }
 
-// One scan: the active fast (newest if, against the rules, there are more)
-// and the most recently ended one.
+// One scan: every fast, the active one (newest if, against the rules,
+// there are more) and the most recently ended one. Pass `fasts` to
+// getFastPhase() for the widget's phase.
 export async function loadFastState() {
   const all = await getAll(STORES.fasts);
-  const active = newest(all.filter((f) => f.endedAt == null));
-  const lastEnded = all
-    .filter((f) => f.endedAt != null)
-    .reduce((best, f) => (!best || f.endedAt > best.endedAt ? f : best), null);
+  const { active, lastEnded } = getFastPhase(Date.now(), all);
   cachedActive = active;
-  return { active, lastEnded };
+  return { active, lastEnded, fasts: all };
 }
 
 export async function getActiveFast() {

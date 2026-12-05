@@ -953,6 +953,7 @@ textarea.input {
 }
 
 .fast-mini {
+  position: relative;
   display: flex;
   flex: none;
 }
@@ -965,6 +966,43 @@ textarea.input {
 
 .ring-mini .ring-center {
   display: none;
+}
+
+/* The phase glyph sits in the middle of the mini ring: data-glyph picks
+   the hourglass (fast) or the fork and knife (eat); data-phase the colour. */
+.fast-glyph {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--fast-glyph-size);
+  height: var(--fast-glyph-size);
+  transform: translate(-50%, -50%);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fast-mini[data-glyph="fast"] .fast-glyph-eat,
+.fast-mini[data-glyph="eat"] .fast-glyph-fast {
+  display: none;
+}
+
+.fast-mini[data-phase="fasting"] {
+  color: var(--fast-text);
+}
+
+.fast-mini[data-phase="goal"] {
+  color: var(--ring-complete);
+}
+
+.fast-mini[data-phase="eating"] {
+  color: var(--eat-text);
+}
+
+.fast-mini[data-phase="closed"] {
+  color: var(--text-muted);
 }
 
 .fast-summary {
@@ -1020,7 +1058,8 @@ textarea.input {
   .widget-expand,
   .is-expanded > .widget-expand,
   .fast-chevron,
-  .meter-fill {
+  .meter-fill,
+  .ring-progress {
     transition: none;
   }
 }
@@ -1052,9 +1091,11 @@ textarea.input {
   display: none;
 }
 
+/* Fast phase chip: the words carry the meaning, colour backs it up. */
 .status-chip[data-state="fasting"] {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--fast);
+  background: var(--fast-soft);
+  color: var(--fast-text);
 }
 
 .status-chip[data-state="goal"] {
@@ -1062,8 +1103,29 @@ textarea.input {
   color: var(--ring-complete);
 }
 
-.status-chip[data-state="none"] {
+.status-chip[data-state="eating"] {
+  border-color: var(--eat);
+  background: var(--eat-soft);
+  color: var(--eat-text);
+}
+
+.status-chip[data-state="closed"],
+.status-chip[data-state="idle"] {
   color: var(--text-muted);
+}
+
+/* Fast rings take their colour from the phase (data-phase on the ring). */
+.ring[data-phase] {
+  --ring-track: var(--fast-track);
+}
+
+.ring[data-phase="fasting"] {
+  --ring-progress: var(--fast);
+}
+
+.ring[data-phase="eating"],
+.ring[data-phase="closed"] {
+  --ring-progress: var(--eat);
 }
 
 .home-fast .fast-body .placeholder {
