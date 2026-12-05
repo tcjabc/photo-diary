@@ -12,11 +12,13 @@
 //   meals:    { id, takenAt, slot, title?, feeling?, note?, photoBlob?, thumbBlob?, aiAnalysis?, fastId? }
 //   workouts: { id, takenAt, title, durationMin?, effort?, note? } (the 'date'
 //             index is from the first sketch and unused; see js/workouts.js)
-//   weighIns: { id, date, kg }
+//   weighIns: { id, takenAt, kg } (index takenAt, added in version 3; the
+//             'date' index is from the first sketch and unused, see js/weight.js)
 //   rules:    { id, weekStart, text }
 //   water:    { id, takenAt, ml } (added in version 2)
 //
-// Versions: 1 = the first five stores; 2 = adds `water` (index takenAt).
+// Versions: 1 = the first five stores; 2 = adds `water` (index takenAt);
+// 3 = adds the `takenAt` index to `weighIns` (weight log).
 // Upgrades only ever add stores/indexes, never touch existing data.
 //
 // Events on window (no DOM here; js/app.js shows them as toasts):
@@ -27,7 +29,7 @@
 //                      still has the database open.
 
 const DB_NAME = 'photo-diary';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export const DB_VERSION_CHANGE = 'db-versionchange';
 export const DB_BLOCKED = 'db-blocked';
@@ -46,7 +48,7 @@ const SCHEMA = {
   [STORES.fasts]: [['startedAt', 'startedAt']],
   [STORES.meals]: [['takenAt', 'takenAt'], ['fastId', 'fastId']],
   [STORES.workouts]: [['date', 'date']],
-  [STORES.weighIns]: [['date', 'date']],
+  [STORES.weighIns]: [['date', 'date'], ['takenAt', 'takenAt']],
   [STORES.rules]: [['weekStart', 'weekStart']],
   [STORES.water]: [['takenAt', 'takenAt']],
 };
@@ -87,7 +89,7 @@ export function openDB() {
       resolve(db);
     };
 
-    // An older window still has version 1 open (and didn't close on its
+    // An older window still has an older version open (and didn't close on its
     // versionchange). The open continues by itself once it closes.
     request.onblocked = () => {
       console.warn('IndexedDB upgrade blocked: close other open tabs of this app.');

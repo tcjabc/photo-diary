@@ -23,11 +23,12 @@
 // import is imported as ended at the backup's export time. Every rule
 // that changes what is imported adds a line to the summary.
 //
-// Workouts and water: records that don't match their shape
+// Workouts, water and weigh-ins: records that don't match their shape
 // (isValidWorkoutRecord in js/workouts.js, isValidWaterRecord in
-// js/water.js) are skipped and counted in the summary; the rest merge by
-// id like meals. Backups from before water existed have no stores.water,
-// which is the same as an empty list.
+// js/water.js, isValidWeighInRecord in js/weight.js) are skipped and
+// counted in the summary; the rest merge by id like meals. Backups from
+// before water or weight existed have no (or an empty) stores.water /
+// stores.weighIns, which is the same as an empty list.
 //
 // Drinks on meals (optional, so older backups simply have none): a drink
 // text that isn't a string is dropped and one over DRINK_MAX characters is
@@ -42,6 +43,7 @@ import {
 import { formatDateTime } from './time.js';
 import { isValidWorkoutRecord, notifyWorkoutsChanged } from './workouts.js';
 import { isValidWaterRecord, notifyWaterChanged } from './water.js';
+import { isValidWeighInRecord, notifyWeightChanged } from './weight.js';
 import { BACKUP_APP, BACKUP_FORMAT_VERSION, PLAIN_STORES, MEAL_BATCH, loadZipLibrary } from './backup.js';
 
 // An error whose message is meant for the user.
@@ -66,6 +68,12 @@ const SKIP_INVALID = {
     note: (n) => (n === 1
       ? "1 water entry has an invalid time or amount and won't be imported."
       : `${n} water entries have an invalid time or amount and won't be imported.`),
+  },
+  [STORES.weighIns]: {
+    valid: isValidWeighInRecord,
+    note: (n) => (n === 1
+      ? "1 weigh-in has an invalid time or weight and won't be imported."
+      : `${n} weigh-ins have an invalid time or weight and won't be imported.`),
   },
 };
 
@@ -275,7 +283,7 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
   if (!data.stores || typeof data.stores !== 'object') throw new BackupError(DAMAGED);
 
   // Records per store, de-duplicated by id (first one wins). Invalid
-  // workouts and water records are dropped here (and reported); a bad
+  // workouts, water and weigh-in records are dropped here (and reported); a bad
   // record in any other store means a damaged backup.
   const records = {};
   const invalid = {};
@@ -395,6 +403,7 @@ export async function importBackup(plan, { onProgress = () => {} } = {}) {
       notifyFastsChanged({ action: 'import' });
       notifyWorkoutsChanged({ action: 'import' });
       notifyWaterChanged({ action: 'import' });
+      notifyWeightChanged({ action: 'import' });
     }
   };
 

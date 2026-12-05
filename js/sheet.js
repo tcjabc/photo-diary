@@ -7,6 +7,8 @@
 //       on every way of closing (Save, Delete, Cancel, Escape, backdrop).
 //   createDraftStore(key)  sessionStorage mirror of an open sheet, so the
 //       sheet can be reopened if iOS reloads the app (e.g. camera open).
+//   reopenDraft(drafts, { load, open })  on boot: reopens a draft left by
+//       an iOS reload (edit drafts only while their record still exists).
 //   timeFromInput(value, originalMs)  datetime-local value -> epoch ms,
 //       keeping the exact original timestamp while the minute shown is
 //       unchanged (an emptied iOS field falls back to it too).
@@ -81,6 +83,24 @@ export function createDraftStore(key) {
       }
     },
   };
+}
+
+// Reopens a sheet from its draft after an iOS reload. `load(id)` reads the
+// record being edited; a draft for a record that is gone is dropped.
+// `open({ mode, record, draft })` is the sheet's own open function.
+export async function reopenDraft(drafts, { load, open }) {
+  const draft = drafts.read();
+  if (!draft) return;
+  if (draft.mode === 'edit') {
+    const record = draft.id ? await Promise.resolve(load(draft.id)).catch(() => null) : null;
+    if (!record) {
+      drafts.clear();
+      return;
+    }
+    open({ mode: 'edit', record, draft });
+  } else {
+    open({ mode: 'new', draft });
+  }
 }
 
 // The timestamp a datetime-local field stands for. While it still shows

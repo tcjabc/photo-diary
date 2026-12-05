@@ -15,6 +15,7 @@ import { initMealSheet } from './meal-sheet.js';
 import { initFastSheet } from './fast-sheet.js';
 import { initWorkoutSheet } from './workout-sheet.js';
 import { initWaterSheet } from './water-sheet.js';
+import { initWeightSheet } from './weight-sheet.js';
 import { initWaterSettings } from './water-settings.js';
 import { initDashboard } from './dashboard.js';
 import { initDayWatch } from './day-watch.js';
@@ -108,16 +109,17 @@ initMealSheet();
 initFastSheet();
 initWorkoutSheet();
 initWaterSheet();
+initWeightSheet();
 initDayWatch();
 // Feature modules before the first showView, so they hear the first
 // 'viewchange'.
 initDayList({
   view: 'diet',
-  types: ['meal', 'fast', 'water'],
+  types: ['meal', 'fast', 'water', 'weight'],
   listId: 'diet-list',
   loadMoreId: 'diet-load-more',
-  emptyText: 'Nothing logged yet. Tap + to log a meal or water, or start a fast.',
-  errorText: "Couldn't load your meals, fasts and water. Try reopening the app.",
+  emptyText: 'Nothing logged yet. Tap + to log a meal, water or your weight, or start a fast.',
+  errorText: "Couldn't load your meals, fasts, water and weight. Try reopening the app.",
 });
 initDayList({
   view: 'workouts',

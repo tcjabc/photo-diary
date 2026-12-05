@@ -1,5 +1,5 @@
 // Shared day-grouped entry list, mounted once per list tab:
-//   Diet     - initDayList({ view: 'diet', types: ['meal', 'fast', 'water'], … })
+//   Diet     - initDayList({ view: 'diet', types: ['meal', 'fast', 'water', 'weight'], … })
 //   Workouts - initDayList({ view: 'workouts', types: ['workout'], … })
 // Entries come from the shared sources in js/entries.js, filtered by
 // `types`; newest day first.
@@ -13,8 +13,9 @@
 // - Thumbnails go through a shared lazy loader (js/thumbs.js): blob URLs
 //   only near the viewport, all revoked on re-render and when the tab is
 //   left (the list DOM is emptied then too).
-// - Rollup types (water, see js/entries.js) aren't cards: each day gets
-//   one collapsible row under its cards, "Water · 1,250 ml". Expanding it
+// - Rollup types (water, weight, see js/entries.js) aren't cards: each day
+//   gets one collapsible row per type under its cards, "Water · 1,250 ml",
+//   "Weight · 72.4 kg". Expanding it
 //   lists that day's entries (time, amount) as buttons that open the edit
 //   sheet. Open rows are remembered while the tab shows (so a row stays
 //   open after an edit) and forgotten when it is left.
@@ -22,7 +23,7 @@
 //   from the FAB. A change event for one of `types` reloads the loaded
 //   range if the tab is showing.
 import {
-  listEntries, latestEntryBefore, openEntry, changeEventsFor, rollupFor,
+  listEntries, latestEntryBefore, openEntry, changeEventsFor, rollupFor, ROLLUP_ORDER,
 } from './entries.js';
 import { entryText, entryLabel } from './entry-text.js';
 import { createThumbLoader } from './thumbs.js';
@@ -186,7 +187,10 @@ export function initDayList({
         for (const entry of cards) grid.append(entryCard(entry));
         section.append(grid);
       }
-      for (const [type, list] of rolled) section.append(rollupRow(type, key, list));
+      // Fixed order (Water, then Weight), whatever was logged first.
+      for (const type of ROLLUP_ORDER) {
+        if (rolled.has(type)) section.append(rollupRow(type, key, rolled.get(type)));
+      }
       frag.append(section);
     }
     els.list.append(frag);

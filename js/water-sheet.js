@@ -13,7 +13,7 @@
 import {
   ML_MIN, ML_MAX, getBottles, getWater, saveWater, deleteWater, formatMl,
 } from './water.js';
-import { createSheet, createDraftStore, timeFromInput } from './sheet.js';
+import { createSheet, createDraftStore, reopenDraft, timeFromInput } from './sheet.js';
 import { toDateTimeLocal } from './time.js';
 import { newId } from './db.js';
 
@@ -77,19 +77,8 @@ function writeDraft() {
   });
 }
 
-async function restoreDraft() {
-  const draft = drafts.read();
-  if (!draft) return;
-  if (draft.mode === 'edit') {
-    const record = draft.id ? await getWater(draft.id).catch(() => null) : null;
-    if (!record) {
-      drafts.clear();
-      return;
-    }
-    openSheet({ mode: 'edit', record, draft });
-  } else {
-    openSheet({ mode: 'new', draft });
-  }
+function restoreDraft() {
+  return reopenDraft(drafts, { load: getWater, open: openSheet });
 }
 
 // --- Open / close -------------------------------------------------------------------

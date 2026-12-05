@@ -64,7 +64,7 @@
     </aside>
 
     <!-- Dashboard widgets, fixed order: Fast (js/fast-card.js), then Water,
-         Meals and Workouts (js/dashboard.js). Buttons never sit inside links. -->
+         Meals, Workouts and Weight (js/dashboard.js). Buttons never sit inside links. -->
     <div class="widgets">
       <section class="widget widget-wide home-fast" id="home-fast" aria-labelledby="home-fast-title">
         <header class="fast-head">
@@ -130,6 +130,29 @@
           <div class="week-days" id="widget-workouts-days" role="img"></div>
         </a>
         <button type="button" class="compact widget-action" id="widget-workouts-log">Log workout</button>
+      </section>
+
+      <section class="widget widget-wide widget-weight" aria-labelledby="widget-weight-title">
+        <a class="widget-link widget-body" href="#diet">
+          <div class="widget-head">
+            <h2 id="widget-weight-title">Weight</h2>
+            <svg class="widget-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <div class="weight-trend">
+            <div class="weight-figures">
+              <p class="widget-stat" id="widget-weight-stat"></p>
+              <p class="widget-detail" id="widget-weight-label"></p>
+              <p class="widget-detail" id="widget-weight-change" hidden></p>
+            </div>
+            <!-- Sparkline of the 7-day average (js/dashboard.js); the change line says it in words. -->
+            <svg class="sparkline" id="widget-weight-spark" viewBox="0 0 120 40" aria-hidden="true" hidden>
+              <polyline class="sparkline-line" points=""/>
+              <circle class="sparkline-dot" r="3" cx="0" cy="0"/>
+            </svg>
+          </div>
+          <p class="widget-detail" id="widget-weight-last" hidden></p>
+        </a>
+        <button type="button" class="compact widget-action" id="widget-weight-log">Log weight</button>
       </section>
     </div>
 
@@ -418,6 +441,35 @@
       <button type="button" class="danger" id="water-delete" hidden>Delete</button>
       <button type="button" data-sheet-close>Cancel</button>
       <button type="submit" class="primary" id="water-save" disabled>Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Add/edit weight sheet (js/weight-sheet.js). -->
+<dialog class="sheet" id="weight-sheet" aria-labelledby="weight-sheet-title">
+  <form class="sheet-body" id="weight-form" method="dialog" novalidate>
+    <header class="sheet-header">
+      <h2 class="sheet-title" id="weight-sheet-title">Log weight</h2>
+      <button type="button" class="icon-button" data-sheet-close aria-label="Close" autofocus>×</button>
+    </header>
+
+    <div class="field">
+      <label class="field-label" for="weight-kg">Weight (kg)</label>
+      <!-- type="text": a number field rejects "72,4" on some keyboards. -->
+      <input class="input input-narrow" type="text" id="weight-kg" name="kg" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="72.4" enterkeyhint="done" aria-describedby="weight-error">
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="weight-time">Time</label>
+      <input class="input" type="datetime-local" id="weight-time" name="takenAt" aria-describedby="weight-error">
+    </div>
+
+    <p class="form-error" id="weight-error" role="alert" hidden></p>
+
+    <div class="button-row sheet-actions">
+      <button type="button" class="danger" id="weight-delete" hidden>Delete</button>
+      <button type="button" data-sheet-close>Cancel</button>
+      <button type="submit" class="primary" id="weight-save" disabled>Save</button>
     </div>
   </form>
 </dialog>

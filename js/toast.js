@@ -10,6 +10,10 @@
 //   is used. The countdown pauses while the toast has focus or a pointer
 //   over it, so the action can't vanish under a finger.
 // Returns { dismiss() }.
+//
+// showUndoToast(message, { undo, undoneMessage }) is the shared "Added
+// 250 ml · Undo" pattern (water quick-add, new weigh-ins): Undo runs
+// undo() (a Promise) and then shows undoneMessage briefly.
 
 const MAX_TOASTS = 3;
 const DEFAULT_DURATION = 5000;
@@ -83,4 +87,16 @@ export function showToast(message, { action = null, duration = DEFAULT_DURATION 
   while (root.children.length > MAX_TOASTS) root.firstElementChild.remove();
   start();
   return { dismiss };
+}
+
+export function showUndoToast(message, { undo, undoneMessage }) {
+  return showToast(message, {
+    action: {
+      label: 'Undo',
+      run: () => Promise.resolve()
+        .then(undo)
+        .then(() => showToast(undoneMessage, { duration: 3000 }))
+        .catch((err) => console.warn('Undo failed:', err)),
+    },
+  });
 }

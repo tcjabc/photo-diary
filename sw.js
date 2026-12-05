@@ -61,6 +61,8 @@ const APP_SHELL = [
   './js/water.js',
   './js/water-settings.js',
   './js/water-sheet.js',
+  './js/weight.js',
+  './js/weight-sheet.js',
   './js/vendor/fflate.js',
   './icons/apple-touch-icon-180.png',
   './icons/icon-192.png',

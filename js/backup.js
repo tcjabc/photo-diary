@@ -12,8 +12,9 @@
 //                      the meal's drinkPhotoBlob / drinkThumbBlob (stored)
 // Meal records in data.json have their blobs replaced by "photo"/"thumb"/
 // "drinkPhoto"/"drinkThumb" paths; the drink text is a plain field. Settings are a safe allowlist (BACKUP_SETTINGS_KEYS): no keys/secrets.
-// Water (DB version 2) is one more plain store: stores.water, counts.water;
-// backups made before it simply have no water (the restore copes).
+// Water (DB version 2) and weigh-ins (version 3) are plain stores:
+// stores.water / counts.water and stores.weighIns / counts.weighIns;
+// backups made before them simply have none (the restore copes).
 //
 // Memory: meals are read 25 at a time, each photo goes into the zip as it
 // is read, and zip output chunks are folded into Blob parts every few MB,

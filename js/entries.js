@@ -1,9 +1,11 @@
 // Entry sources, shared by Home (Today/Yesterday timeline) and the Diet
 // and Workouts day lists (js/day-list.js).
 //
-// Rollup sources (water) have `rollup: { label, value(entries) }`: lists
-// show them as one collapsible row per day ("Water · 1,250 ml") instead of
-// one card each, and the Home timeline leaves them out (TIMELINE_TYPES).
+// Rollup sources (water, weight) have `rollup: { label, value(entries) }`:
+// lists show them as one collapsible row per day ("Water · 1,250 ml",
+// "Weight · 72.4 kg", the day's last reading) instead of one card each,
+// and the Home timeline leaves them out (TIMELINE_TYPES). Rollup rows sit
+// in SOURCES order (Water before Weight).
 //
 // Each source turns one kind of record into common entries:
 //   { type, id, at (epoch ms), title, kind, meta, metaWithTime, chips,
@@ -50,6 +52,10 @@ import {
   listWaterInRange, latestWaterBefore, formatMl, WATER_CHANGED,
 } from './water.js';
 import { openWaterForEdit } from './water-sheet.js';
+import {
+  listWeighInsInRange, latestWeighInBefore, formatKg, WEIGHT_CHANGED,
+} from './weight.js';
+import { openWeightForEdit } from './weight-sheet.js';
 import { feelingStep } from './feelings.js';
 import { joinMeta } from './entry-text.js';
 import { formatTime, formatDayTime } from './time.js';
@@ -186,7 +192,43 @@ const SOURCES = [
       openWaterForEdit(id);
     },
   },
+  {
+    type: 'weight',
+    changeEvent: WEIGHT_CHANGED,
+    rollup: {
+      label: 'Weight',
+      // The day's last reading (the value the trend uses for that day).
+      value: (entries) => formatKg(entries.reduce((last, e) => (e.at >= last.at ? e : last)).kg),
+    },
+    async list(startMs, endMs) {
+      const records = await listWeighInsInRange(startMs, endMs);
+      return records.map((r) => ({
+        type: 'weight',
+        id: r.id,
+        at: r.takenAt,
+        kg: r.kg,
+        title: formatKg(r.kg),
+        kind: 'Weight',
+        meta: '',
+        metaWithTime: formatTime(r.takenAt),
+        chips: [],
+        feeling: null,
+        details: '',
+        thumbBlob: null,
+        label: 'Weight',
+        facts: [],
+        note: '',
+      }));
+    },
+    latestBefore: latestWeighInBefore,
+    open(id) {
+      openWeightForEdit(id);
+    },
+  },
 ];
+
+// Source order of the rollup types (rollup rows are shown in this order).
+export const ROLLUP_ORDER = SOURCES.filter((s) => s.rollup).map((s) => s.type);
 
 function sourcesFor(types) {
   return types ? SOURCES.filter((s) => types.includes(s.type)) : SOURCES;

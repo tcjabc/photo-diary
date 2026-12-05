@@ -975,6 +975,41 @@ textarea.input {
   font-weight: var(--weight-bold);
 }
 
+/* Weight: the 7-day average and its change beside a sparkline. */
+.weight-trend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.weight-figures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sparkline {
+  flex: none;
+  width: var(--sparkline-width);
+  height: var(--sparkline-height);
+  overflow: visible;
+}
+
+.sparkline-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: var(--sparkline-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sparkline-dot {
+  fill: var(--accent);
+}
+
 /* Fast widget: header with the status chip, the compact toggle row, and
    the full card in an expansion panel. */
 .home-fast {
@@ -1455,7 +1490,7 @@ textarea.input {
   min-width: var(--tap-target);
 }
 
-/* --- Diet: per-day rollup rows (water), js/day-list.js ------------------------------ */
+/* --- Diet: per-day rollup rows (water, weight), js/day-list.js -------------------- */
 
 .rollup {
   margin-top: var(--grid-gap);

@@ -11,6 +11,13 @@ export function dateKey(ms) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
+// The 'YYYY-MM-DD' key `n` calendar days after `key` (negative = before).
+// Calendar arithmetic, not 24 h steps, so DST days don't shift it.
+export function addDays(key, n) {
+  const [y, m, d] = key.split('-').map(Number);
+  return dateKey(new Date(y, m - 1, d + n).getTime());
+}
+
 // Local calendar date of now as YYYY-MM-DD.
 export function todayString() {
   return dateKey(Date.now());

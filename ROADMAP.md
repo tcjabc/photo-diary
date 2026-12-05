@@ -24,7 +24,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Drink on meals: optional "What did you drink?" text and its own photo; shown in Home rows and Diet cards; in backups as `photos/<id>-drink.jpg`
 
 ## v2
-- [ ] Weight entry + 7-day rolling average
+- [x] Weight entry + 7-day rolling average: weight sheet (kg, comma accepted, Undo), Home Weight widget (7-day average, change vs last week, sparkline), per-day weight rows in Diet, weigh-ins in backups (DB version 3)
 - [ ] Weekly review: fasting adherence %, entry count, avg eating window, weight trend arrow
 - [ ] Weekly adjustment-rule field
 - [ ] Flag meals taken inside the fasting window
@@ -57,6 +57,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Home dashboard: fixed widget order (Fast, Water + Meals side by side, Workouts), no customisation; weeks run Monday to Sunday on the local calendar
 - Eating window: derived, never stored; opens when the most recent fast ends and lasts 24 h minus that fast's target (16:8 -> 8 h; a target of 24 h or more has no window); "Window closed" shows for 24 h after it ends, then "Not fasting"
 - Drink: a meal field (`drink`, max 120 characters, plus `drinkPhotoBlob`/`drinkThumbBlob`), not a separate entry type, and not counted as water; a meal can be just a drink
+- Weight: record `{ id, takenAt, kg (20-400, 1 decimal) }` in the existing `weighIns` store (DB version 3 adds its `takenAt` index); kg only; each day counts once (its last reading); the headline is the 7-day average (needs 2+ days), never a single reading; change = vs the average 7 days earlier; not in the Home timeline, one row per day in Diet
 - Versioning: one `APP_VERSION` (`YYYY.MM.DD-N`) in `js/version.js`, shared by the page and the service worker; updates wait for a tap instead of auto-activating
 
 ## Open questions

@@ -1,5 +1,5 @@
-// Home dashboard: the Water, Meals and Workouts widgets (the Fast widget
-// above them is js/fast-card.js). Fixed order, no customisation (v1).
+// Home dashboard: the Water, Meals, Workouts and Weight widgets (the Fast
+// widget above them is js/fast-card.js). Fixed order, no customisation.
 // The widget skeletons are in index.html; this module fills them.
 //
 //   Water     today's total vs the goal ("1,250 / 2,000 ml", a bar unless
@@ -12,12 +12,17 @@
 //   Workouts  "This week: 3 workouts · 2h 10m" (Mon-Sun, local calendar
 //             week), the last workout, Mon-Sun day dots, Log workout.
 //             The body links to Workouts.
+//   Weight    the 7-day average ("72.1 kg", never a single reading), the
+//             change vs the week before, a sparkline of the average over
+//             the last 28 days, the last reading as secondary text, Log
+//             weight. Trend rules are in js/weight.js. The body links to
+//             Diet.
 //
 // Buttons sit outside the links, so a button never navigates and a link
 // never logs anything.
 //
 // Re-renders while Home is showing: on entering Home, on any meal,
-// workout, fast or water change, on water settings changes, on resume
+// workout, fast, water or weight change, on water settings changes, on resume
 // (visibilitychange, pageshow), when the date rolls over (DAY_CHANGED from
 // js/day-watch.js, so "today" and "this week" move on) and once a minute
 // (the "2h ago" texts).
@@ -31,7 +36,11 @@ import { feelingStep } from './feelings.js';
 import { openNewMeal } from './meal-sheet.js';
 import { openNewWorkout } from './workout-sheet.js';
 import { openNewWater } from './water-sheet.js';
-import { showToast } from './toast.js';
+import {
+  WEIGHT_CHANGED, weightTrend, trendRange, listWeighInsInRange, latestWeighIn, formatKg, formatKgChange,
+} from './weight.js';
+import { openNewWeight } from './weight-sheet.js';
+import { showToast, showUndoToast } from './toast.js';
 import { SETTINGS_CHANGED } from './settings.js';
 import { DAY_CHANGED } from './day-watch.js';
 import { newId } from './db.js';
@@ -113,13 +122,9 @@ async function quickAdd(ml) {
     showToast(err?.name === 'QuotaExceededError' ? 'Storage is full, so the water was not saved.' : "Couldn't add the water. Try again.");
     return;
   }
-  showToast(`Added ${formatMl(ml)}`, {
-    action: {
-      label: 'Undo',
-      run: () => deleteWater(id)
-        .then(() => showToast(`Removed ${formatMl(ml)}`, { duration: 3000 }))
-        .catch((err) => console.warn('Undo failed:', err)),
-    },
+  showUndoToast(`Added ${formatMl(ml)}`, {
+    undo: () => deleteWater(id),
+    undoneMessage: `Removed ${formatMl(ml)}`,
   });
 }
 
@@ -185,13 +190,78 @@ async function renderWorkouts(token) {
     : 'No workout days this week yet');
 }
 
+// --- Weight -------------------------------------------------------------------------
+
+const SPARK = { width: 120, height: 40, pad: 4, minSpanKg: 1 };
+
+// Draws the rolling-average points into the sparkline (viewBox 120 x 40).
+// x follows the day, so gaps keep their width; the y scale spans at least
+// SPARK.minSpanKg, so a 0.1 kg wobble isn't drawn as a cliff.
+function drawSparkline(points) {
+  // An <svg> has no `hidden` property: toggle the attribute.
+  els.weightSpark.toggleAttribute('hidden', points.length < 2);
+  if (points.length < 2) return;
+  const { width, height, pad, minSpanKg } = SPARK;
+  const first = points[0].index;
+  const last = points[points.length - 1].index;
+  const xSpan = Math.max(1, last - first);
+  let lo = Math.min(...points.map((p) => p.kg));
+  let hi = Math.max(...points.map((p) => p.kg));
+  if (hi - lo < minSpanKg) {
+    const mid = (hi + lo) / 2;
+    lo = mid - minSpanKg / 2;
+    hi = mid + minSpanKg / 2;
+  }
+  const xy = points.map((p) => [
+    pad + ((p.index - first) / xSpan) * (width - 2 * pad),
+    pad + ((hi - p.kg) / (hi - lo)) * (height - 2 * pad),
+  ]);
+  els.weightLine.setAttribute('points', xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '));
+  const [lx, ly] = xy[xy.length - 1];
+  els.weightDot.setAttribute('cx', lx.toFixed(1));
+  els.weightDot.setAttribute('cy', ly.toFixed(1));
+}
+
+async function renderWeight(token) {
+  const now = Date.now();
+  const [start, end] = trendRange(now);
+  const [records, last] = await Promise.all([listWeighInsInRange(start, end), latestWeighIn()]);
+  if (token !== renderToken) return;
+
+  const trend = weightTrend(records, now);
+  els.weightLast.hidden = !last;
+  if (last) els.weightLast.textContent = `Last: ${formatKg(last.kg)} · ${formatAgo(last.takenAt, now)}`;
+
+  if (!last) {
+    els.weightStat.textContent = 'No weigh-ins yet';
+    els.weightLabel.hidden = true;
+    els.weightChange.hidden = true;
+  } else if (trend.average === null) {
+    // Never a single reading as the headline: the reading is the "Last" line.
+    els.weightStat.textContent = 'No trend yet';
+    els.weightLabel.hidden = false;
+    els.weightLabel.textContent = 'Log a few more days for a trend';
+    els.weightChange.hidden = true;
+  } else {
+    els.weightStat.textContent = formatKg(trend.average);
+    els.weightLabel.hidden = false;
+    els.weightLabel.textContent = '7-day average';
+    els.weightChange.hidden = trend.change === null;
+    if (trend.change !== null) {
+      const change = formatKgChange(trend.change);
+      els.weightChange.textContent = change ? `${change} vs last week` : 'No change vs last week';
+    }
+  }
+  drawSparkline(trend.points);
+}
+
 // --- Lifecycle ----------------------------------------------------------------------
 
 async function render() {
   if (!active) return;
   const token = ++renderToken;
   try {
-    await Promise.all([renderWater(token), renderMeals(token), renderWorkouts(token)]);
+    await Promise.all([renderWater(token), renderMeals(token), renderWorkouts(token), renderWeight(token)]);
   } catch (err) {
     console.warn('Could not update the dashboard:', err);
   }
@@ -215,6 +285,13 @@ export function initDashboard() {
     workoutsWeek: document.getElementById('widget-workouts-week'),
     workoutsLast: document.getElementById('widget-workouts-last'),
     workoutsDots: document.getElementById('widget-workouts-days'),
+    weightStat: document.getElementById('widget-weight-stat'),
+    weightLabel: document.getElementById('widget-weight-label'),
+    weightChange: document.getElementById('widget-weight-change'),
+    weightLast: document.getElementById('widget-weight-last'),
+    weightSpark: document.getElementById('widget-weight-spark'),
+    weightLine: document.querySelector('#widget-weight-spark .sparkline-line'),
+    weightDot: document.querySelector('#widget-weight-spark .sparkline-dot'),
   };
   if (!els.waterTotal) return;
 
@@ -226,8 +303,9 @@ export function initDashboard() {
   });
   document.getElementById('widget-meals-log').addEventListener('click', openNewMeal);
   document.getElementById('widget-workouts-log').addEventListener('click', openNewWorkout);
+  document.getElementById('widget-weight-log').addEventListener('click', openNewWeight);
 
-  for (const name of [MEALS_CHANGED, WORKOUTS_CHANGED, FASTS_CHANGED, WATER_CHANGED, DAY_CHANGED]) {
+  for (const name of [MEALS_CHANGED, WORKOUTS_CHANGED, FASTS_CHANGED, WATER_CHANGED, WEIGHT_CHANGED, DAY_CHANGED]) {
     window.addEventListener(name, render);
   }
   window.addEventListener(SETTINGS_CHANGED, (event) => {

@@ -137,6 +137,9 @@
   --chevron-size: 1.25rem;
   --chevron-open-rotate: 180deg; /* expanded Fast widget */
   --duration-expand: var(--duration-ring);
+  --sparkline-width: 7.5rem;     /* Weight widget: 7-day average over 28 days */
+  --sparkline-height: 2.5rem;    /* same 3:1 ratio as its viewBox (120 x 40) */
+  --sparkline-stroke: 2;         /* SVG user units */
 
   /* Elevation / layering */
   --z-tabbar: 10;
