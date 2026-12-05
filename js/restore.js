@@ -23,9 +23,10 @@
 // import is imported as ended at the backup's export time. Every rule
 // that changes what is imported adds a line to the summary.
 //
-// Workouts, water and weigh-ins: records that don't match their shape
-// (isValidWorkoutRecord in js/workouts.js, isValidWaterRecord in
-// js/water.js, isValidWeighInRecord in js/weight.js) are skipped and
+// Workouts, water, weigh-ins and weekly rules: records that don't match
+// their shape (isValidWorkoutRecord in js/workouts.js, isValidWaterRecord
+// in js/water.js, isValidWeighInRecord in js/weight.js, isValidRuleRecord
+// in js/rules.js) are skipped and
 // counted in the summary; the rest merge by id like meals. Backups from
 // before water or weight existed have no (or an empty) stores.water /
 // stores.weighIns, which is the same as an empty list.
@@ -44,6 +45,7 @@ import { formatDateTime } from './time.js';
 import { isValidWorkoutRecord, notifyWorkoutsChanged } from './workouts.js';
 import { isValidWaterRecord, notifyWaterChanged } from './water.js';
 import { isValidWeighInRecord, notifyWeightChanged } from './weight.js';
+import { isValidRuleRecord, notifyRulesChanged } from './rules.js';
 import { BACKUP_APP, BACKUP_FORMAT_VERSION, PLAIN_STORES, MEAL_BATCH, loadZipLibrary } from './backup.js';
 
 // An error whose message is meant for the user.
@@ -68,6 +70,12 @@ const SKIP_INVALID = {
     note: (n) => (n === 1
       ? "1 water entry has an invalid time, kind, amount or level and won't be imported."
       : `${n} water entries have an invalid time, kind, amount or level and won't be imported.`),
+  },
+  [STORES.rules]: {
+    valid: isValidRuleRecord,
+    note: (n) => (n === 1
+      ? "1 weekly rule has an invalid week, text or answer and won't be imported."
+      : `${n} weekly rules have an invalid week, text or answer and won't be imported.`),
   },
   [STORES.weighIns]: {
     valid: isValidWeighInRecord,
@@ -404,6 +412,7 @@ export async function importBackup(plan, { onProgress = () => {} } = {}) {
       notifyWorkoutsChanged({ action: 'import' });
       notifyWaterChanged({ action: 'import' });
       notifyWeightChanged({ action: 'import' });
+      notifyRulesChanged({ action: 'import' });
     }
   };
 

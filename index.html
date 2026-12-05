@@ -167,6 +167,18 @@
         </a>
         <button type="button" class="compact widget-action" id="widget-weight-log">Log weight</button>
       </section>
+
+      <!-- Weekly review (js/dashboard.js): this week's rule and a headline; opens #review. -->
+      <section class="widget widget-wide widget-review" aria-labelledby="widget-review-title">
+        <a class="widget-link widget-body" id="widget-review-link" href="#review">
+          <div class="widget-head">
+            <h2 id="widget-review-title">Weekly review</h2>
+            <svg class="widget-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <p class="widget-stat" id="widget-review-rule"></p>
+          <p class="widget-detail" id="widget-review-headline"></p>
+        </a>
+      </section>
     </div>
 
     <section class="home-section" aria-labelledby="home-today-title">
@@ -199,6 +211,58 @@
     </header>
     <div id="workouts-list"></div>
     <button type="button" class="load-more" id="workouts-load-more" hidden>Load more</button>
+  </section>
+
+  <!-- Weekly review (js/review.js): #review or #review/YYYY-MM-DD; no tab (Home stays highlighted). -->
+  <section data-view="review" aria-labelledby="review-title" hidden>
+    <header class="view-header review-header">
+      <button type="button" class="back-button" id="review-back">
+        <svg class="back-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+        <span>Back</span>
+      </button>
+    </header>
+    <h1 id="review-title">Weekly review</h1>
+    <nav class="week-nav" aria-label="Choose a week">
+      <button type="button" class="week-step" id="review-prev" aria-label="Previous week">
+        <svg class="back-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <p class="week-label" id="review-week" aria-live="polite">
+        <span class="week-label-title" id="review-week-title"></span>
+        <span class="week-label-dates" id="review-week-dates"></span>
+      </p>
+      <button type="button" class="week-step" id="review-next" aria-label="Next week">
+        <svg class="back-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </nav>
+
+    <div class="review-cards" id="review-cards"></div>
+
+    <section class="card review-rule" aria-labelledby="review-rule-title">
+      <h2 id="review-rule-title">This week's rule</h2>
+      <p class="review-rule-text" id="review-rule-text" hidden></p>
+      <p class="review-empty" id="review-rule-empty" hidden>No rule was set for this week.</p>
+      <div class="review-followed" id="review-followed-field" hidden>
+        <p class="field-label" id="review-followed-label">Did you follow it?</p>
+        <div class="chip-row" id="review-followed" role="group" aria-labelledby="review-followed-label"></div>
+        <p class="field-hint" id="review-followed-hint">Optional. Tap again to clear.</p>
+      </div>
+    </section>
+
+    <section class="card review-rule" aria-labelledby="review-next-title">
+      <h2 id="review-next-title">Rule for next week</h2>
+      <form class="review-rule-form" id="review-rule-form" novalidate>
+        <label class="field-label" for="review-rule-input" id="review-rule-label">One small change to try</label>
+        <input class="input" type="text" id="review-rule-input" maxlength="140" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-describedby="review-rule-count">
+        <p class="field-hint" id="review-rule-count">0 / 140</p>
+        <p class="field-label" id="review-examples-label">Examples</p>
+        <div class="chip-row" id="review-examples" role="group" aria-labelledby="review-examples-label"></div>
+        <p class="form-error" id="review-rule-error" role="alert" hidden></p>
+        <div class="button-row">
+          <button type="button" class="danger" id="review-rule-delete" hidden>Delete</button>
+          <button type="submit" class="primary" id="review-rule-save">Save rule</button>
+        </div>
+      </form>
+    </section>
   </section>
 
   <section data-view="settings" aria-labelledby="settings-title" hidden>

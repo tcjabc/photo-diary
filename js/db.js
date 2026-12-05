@@ -14,7 +14,8 @@
 //             index is from the first sketch and unused; see js/workouts.js)
 //   weighIns: { id, takenAt, kg } (index takenAt, added in version 3; the
 //             'date' index is from the first sketch and unused, see js/weight.js)
-//   rules:    { id, weekStart, text }
+//   rules:    { id: 'rule-<weekStart>', weekStart, text, followed } (one per
+//             week; see js/rules.js; written since the weekly review)
 //   water:    { id, takenAt, ml } (added in version 2)
 //
 // Versions: 1 = the first five stores; 2 = adds `water` (index takenAt);

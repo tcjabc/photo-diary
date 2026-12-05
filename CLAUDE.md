@@ -31,9 +31,9 @@ A zero-data-exit PWA: intermittent fasting timer, photo food diary, simple worko
 - Zip library: fflate (MIT), vendored as `js/vendor/fflate.js` (the npm ESM browser build, byte-identical) with `js/vendor/fflate.LICENSE`. Loaded with `import()` only when a backup or restore starts; precached in `APP_SHELL`. Never load it from a CDN.
 - Back up is two taps, because iOS needs a fresh tap for `navigator.share()`: "Back up" builds the zip (with progress), then "Share backup (X MB)" calls `navigator.share({ files: [file] })` (files only, no title/text) after `canShare`. Without file sharing: a download link with the same file. `lastBackupAt` is set only when the share resolves or the download link is tapped; a cancelled share sheet (AbortError) changes nothing.
 - Format (formatVersion 1, spec in `docs/handoff/05-backups.md`): `photo-diary-backup-YYYY-MM-DD-HHMM.zip` with `data.json` (deflated) and `photos/<id>.jpg` / `thumbs/<id>.jpg` plus, for a meal's drink photo, `photos/<id>-drink.jpg` / `thumbs/<id>-drink.jpg` (all stored). Meal records list `photo`/`thumb`/`drinkPhoto`/`drinkThumb` paths instead of blobs (`MEAL_IMAGES` in `js/backup.js`); the drink text is a plain field. Backup counts and summaries count drink photos as photos. Settings in the backup are an allowlist (`BACKUP_SETTINGS_KEYS` in `js/backup.js`: theme, protocol, customFastHours, waterBottles, waterGoalMl, dailyBottle, showWindowFlags); never add secrets to it. Water is `stores.water` / `counts.water` (with the level fields as stored) and weight is `stores.weighIns` / `counts.weighIns`; backups made before either existed have none and still restore (formatVersion stays 1).
-- Restore is merge-only: validate everything first (zip, data.json, app, formatVersion, record shapes, every image present with the right size, CRC-32 and JPEG start), show a summary (date, counts, new vs already present), then add new ids in batches of 25; existing ids are skipped, nothing is deleted or overwritten. Backup settings are ignored. After any import that added something it fires `meals-changed`, `fasts-changed`, `workouts-changed`, `water-changed` and `weight-changed`, so every view refreshes (single-type imports included).
+- Restore is merge-only: validate everything first (zip, data.json, app, formatVersion, record shapes, every image present with the right size, CRC-32 and JPEG start), show a summary (date, counts, new vs already present), then add new ids in batches of 25; existing ids are skipped, nothing is deleted or overwritten. Backup settings are ignored. After any import that added something it fires `meals-changed`, `fasts-changed`, `workouts-changed`, `water-changed`, `weight-changed` and `rules-changed`, so every view refreshes (single-type imports included).
 - Restore and drinks (`checkDrink` in `js/restore.js`): a drink that isn't a string is dropped, one over 120 characters is cut to 120, and a missing drink image file is skipped; each is a summary note and the meal still imports. Unlike meal photos, a missing drink file doesn't make the backup "incomplete"; a damaged one still does. Backups without drink data restore unchanged.
-- Restore skips workout, water and weigh-in records that don't match their shapes (`isValidWorkoutRecord`, `isValidWaterRecord`, `isValidWeighInRecord`; one `SKIP_INVALID` map in `js/restore.js`) and says how many in the summary; valid ones merge by id like meals.
+- Restore skips workout, water, weigh-in and weekly rule records that don't match their shapes (`isValidWorkoutRecord`, `isValidWaterRecord`, `isValidWeighInRecord`, `isValidRuleRecord`; one `SKIP_INVALID` map in `js/restore.js`) and says how many in the summary; valid ones merge by id like meals.
 - Restore rules for fasts (`planFasts` in `js/restore.js`, `importFasts` in `js/fasts.js`), each reported as a summary line:
   - A fast is skipped unless `startedAt` is a number, `endedAt` is null or a number greater than `startedAt`, and `protocolMinutes` is a positive integer. `completed` is recomputed on import.
   - Never two active fasts: if this device already has one, the backup's active fast is skipped (checked again inside the write transaction). If a backup holds several active fasts, only the newest is considered.
@@ -92,7 +92,10 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
   - Several weigh-ins a day are allowed. Every save and delete fires `weight-changed` (`{ action: 'save'|'delete'|'import', id }`). Amounts show as "72.4 kg" (`formatKg`, always one decimal and a point). The sheet accepts a comma ("72,4", `parseKg`).
   - **Trend** (pure helpers in `js/weight.js`, never a single reading as the headline): each local calendar day counts once, as its last reading (`dailyValues`); `rollingAverage(daily, day)` is the mean of the daily values in the 7 calendar days ending on that day and needs at least 2, otherwise null; `weightTrend(weighIns, now)` gives the average for today, the change against the average 7 days earlier (null if either is missing), the latest reading and the rolling averages of the last 28 days for the sparkline. Days are `YYYY-MM-DD` keys with calendar maths (`addDays` in `js/time.js`), so DST is safe.
   - Not in the Home timeline. Diet shows one collapsible "Weight 72.4 kg" row per day (the day's last reading); expanding it lists the readings, each opening the edit sheet.
-- rules: weekStart, text
+- rules: id (`rule-<weekStart>`), weekStart ('YYYY-MM-DD', a local Monday), text (trimmed, 1-140 characters), followed ('yes' | 'partly' | 'no' | null) (`js/rules.js`)
+  - The store and its `weekStart` index date from version 1 and were unused until the weekly review, so there was no version bump. The id is derived from the week, so there's one rule per week, and a restore can't add a second one.
+  - `getRule`, `listRules`, `saveRuleText` (keeps `followed`), `setFollowed` and `deleteRule`. Every write fires `rules-changed` (`{ action: 'save'|'followed'|'delete'|'import', weekStart }`).
+  - Backups carry them in `stores.rules` (always in `PLAIN_STORES`). Invalid ones are skipped with a note; older backups have none.
 - settings (localStorage, `js/settings.js`): protocol, customFastHours, theme, lastBackupAt, backupBannerSnoozedUntil, installHintDismissed, dailyBottle, waterBottles, waterGoalMl, showWindowFlags; later aiEndpoint, aiKey (never in backups). `setSetting` fires `settings-changed` (detail `{ key }`).
   - Water: `dailyBottle` is `{ name (optional, max 20 chars, blank shows "Daily bottle"), capacityMl (integer 100-5000) }`, default Daily bottle 1000 (`getDailyBottle()`). `waterBottles` is 1-8 of `{ name (optional, max 20 chars), ml (integer 50-5000) }`, default Glass 250 and Bottle 500: the quick amounts in the water sheet's "Add ml" form, listed last in Settings; `waterGoalMl` is an integer 0-10000, default 2000, 0 = no goal. Edited in Settings › Water (`js/water-settings.js`); `getBottles()` / `getWaterGoal()` fall back to the defaults if the stored value is broken.
   - `showWindowFlags` (default true): the "Show eating window flags" switch in Settings › Fasting (`initWindowFlagSetting`). Set it with `setWindowFlagsShown`, which also fires `window-flags-changed`. Off hides every flag and the widget count; nothing stored changes.
@@ -100,11 +103,12 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
 
 ## Scope
 - v1: fast timer, photo entries, day grid, quick workout log, backup/restore, water log, Home dashboard widgets (all built).
-- v2: weight trend (built), weekly review, in-fasting-window flags on meals.
+- v2: weight trend, weekly review and in-fasting-window flags on meals (all built).
 - Later: AI check (user's own endpoint/key), filters, charts.
 
 ## Navigation and layout
 - **Tab bar:** **Home, Diet, Workouts, Settings**, with hash routes `#home`, `#diet`, `#workouts` and `#settings`.
+  - Views without a tab: `#review` (and `#review/YYYY-MM-DD`). `TAB_FOR` in `js/app.js` keeps Home highlighted. The hash's part after the slash is the view's parameter (`viewchange` detail `param`), and `detail.previous` is the view shown before, so Back can use `history.back()`.
   - Home is the default, and unknown or empty hashes show Home. The old `#diary` is replaced by `#diet` with `history.replaceState`, so no history entry is added.
   - Views are `<section data-view>` toggled by `js/app.js`, which fires a `viewchange` event (`detail.view`). Feature modules use it to render on enter and to free memory (blob URLs) on leave.
 - **Scrolling:** the document (window) is the only scroller; the tab bar and FAB are fixed.
@@ -126,6 +130,8 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
   - **Workouts widget** (full width): "This week: 3 workouts · 2h 10m" (Monday-Sunday, local calendar), the last workout and when, Mon-Sun day dots and Log workout. The body links to Workouts.
   - **Weight widget** (full width, after Workouts): the 7-day average as the headline ("72.1 kg", "7-day average"), "−0.4 kg vs last week" (or "No change vs last week"; hidden without a previous week), a sparkline of the rolling average over 28 days (inline SVG, `--accent`, tokens `--sparkline-*`), "Last: 72.4 kg · 2h ago" and Log weight. Fewer than 2 days in the last 7: "No trend yet" with "Log a few more days for a trend" and the last reading. Nothing logged: "No weigh-ins yet". The body links to Diet.
   - Buttons sit outside the links, so a button never navigates. Widgets refresh on meals-, workouts-, fasts-, water- and weight-changed, on bottle/goal settings changes, on resume (visibilitychange, pageshow), on `day-changed` and once a minute while Home shows.
+  - **Weekly review widget** (full width, after Weight): this week's rule ("Rule: …", or "Set a rule for this week") and the headline ("This week: 3 of 4 fasts completed", or "Nothing logged yet this week"). The whole widget links to `#review`.
+    - On Mondays, when last week had data and this week has no rule, it reads "Review last week" and links to `#review/<last Monday>`. No badge or notification.
   - **Day watch** (`js/day-watch.js`): fires `day-changed` (`{ key }`) when the local date changes, from a timer aimed just after midnight (capped at 1 h) plus a check on visibilitychange, pageshow and focus. Home and the dashboard rebuild on it.
 - **Home timeline (`js/home.js`):** rows are collapsed to one line.
   - Collapsed: time, the dot on the rail, a one-line title with an ellipsis, and a fixed-width feeling-emoji column (reserved when empty, so emojis line up).
@@ -139,6 +145,19 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
   - It loads 14-day windows from the newest entry of those types, and "Load more" adds the 14 days ending at the next older one (empty stretches are skipped).
   - Photo meals are grid tiles and everything else is a row. Tapping one opens its edit sheet.
   - Rollup types (water, weight) get one collapsible row per day under that day's cards instead of a card each, in source order (`ROLLUP_ORDER`: Water, then Weight); open rows are remembered while the tab shows.
+- **Weekly review (`#review`, `js/review.js`):** a full-height view with Back, week navigation and summary cards. Nothing but the rule is stored.
+  - **Week navigation:** Previous / Next replace the hash. Next stops at the current week ("This week so far"); Previous stops at the week of the oldest entry or rule. A bad or future week shows the current week.
+  - **Cards:** Fasting, Eating, Workouts, Water and Weight, each with an empty state.
+  - **Rules:** the viewed week's rule with "Did you follow it?" (Yes / Partly / No; tapping again clears it), then the rule for the following week (140-character field, three example chips that fill it, Save, Delete with a confirm). The FAB is hidden.
+  - **Figures** come from pure `js/review-metrics.js`:
+    - `weekKey(ms)` and `weekWindow(key, now)`: Monday to Sunday, calendar maths; the current week counts only the days up to today.
+    - `fastingSummary`: fasts that ended in the week; "completed" = goal reached, so "3 of 4 completed" and the goal-hit rate are the same share. Also average, longest, and a running fast "in progress".
+    - `eatingSummary`: meal count, the in-window share via `getMealWindowFlag`, and the average feeling rounded to a step.
+    - `workoutSummary`: count, minutes, average effort.
+    - `waterSummary`: derived day totals averaged over logged days, and days the goal was met.
+    - `weightSummary`: `rollingAverage` at the week's last day and the change against 7 days earlier.
+    - `headline` and `weekSummary`.
+  - `loadWeek(key)` in `js/review.js` loads one week's records for the screen and the Home widget.
 - **Entry sources (`js/entries.js`):** meals, workouts, ended fasts and water. A new type is one more source with `list`, `latestBefore`, `open` and `changeEvent`.
   - A source with `rollup: { label, value(entries) }` (water, weight) is shown as one row per day in the day lists and left out of the Home timeline (`TIMELINE_TYPES`; `rollupFor(type)`).
   - `listEntries`, `latestEntryBefore` and `changeEventsFor` take an optional `types` array.

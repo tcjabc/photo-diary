@@ -24,6 +24,7 @@ import { openDB, DB_VERSION_CHANGE, DB_BLOCKED } from './db.js';
 import { initFastCard } from './fast-card.js';
 import { initFastSettings } from './fast-settings.js';
 import { initWindowFlagSetting } from './window-flags.js';
+import { initReview } from './review.js';
 import { initDayList } from './day-list.js';
 import { initHome } from './home.js';
 import { initFab } from './fab.js';
@@ -31,15 +32,21 @@ import { initUpdates } from './updates.js';
 import { initBackupUi } from './backup-ui.js';
 import { initBackupReminder } from './backup-reminder.js';
 
-const VIEWS = ['home', 'diet', 'workouts', 'settings'];
+const VIEWS = ['home', 'diet', 'workouts', 'settings', 'review'];
 const DEFAULT_VIEW = 'home';
 // Old hashes that now live elsewhere.
 const REDIRECTS = { diary: 'diet' };
+// Views without a tab of their own, and the tab that stays highlighted
+// (the weekly review opens from Home).
+const TAB_FOR = { review: 'home' };
 
 let currentView = null;
+let previousView = null;
 
+// The view in the hash: '#review/2026-11-30' -> 'review' (the part after
+// the slash is the view's own parameter, see routeParam()).
 function viewFromHash() {
-  const name = location.hash.replace(/^#/, '');
+  const name = location.hash.replace(/^#/, '').split('/')[0];
   if (REDIRECTS[name]) {
     history.replaceState(history.state, '', `#${REDIRECTS[name]}`);
     return REDIRECTS[name];
@@ -54,14 +61,21 @@ function scrollToTop({ smooth = false } = {}) {
   window.scrollTo({ top: 0, left: 0, behavior });
 }
 
+// The view's parameter from the hash ('2026-11-30' in '#review/2026-11-30'),
+// or ''.
+function routeParam() {
+  return location.hash.replace(/^#/, '').split('/').slice(1).join('/');
+}
+
 function showView(name) {
   const changed = name !== currentView;
+  if (changed) previousView = currentView;
   currentView = name;
   for (const section of document.querySelectorAll('[data-view]')) {
     section.hidden = section.dataset.view !== name;
   }
   for (const tab of document.querySelectorAll('[data-tab]')) {
-    if (tab.dataset.tab === name) tab.setAttribute('aria-current', 'page');
+    if (tab.dataset.tab === (TAB_FOR[name] ?? name)) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
   const title = document.querySelector(`[data-view="${name}"] h1`);
@@ -70,8 +84,12 @@ function showView(name) {
   // still scroll somewhere else (Settings › Backup from the Home reminder).
   if (changed) scrollToTop();
   // Lifecycle hook for feature modules (render on enter, free memory on
-  // leave, FAB visibility).
-  window.dispatchEvent(new CustomEvent('viewchange', { detail: { view: name } }));
+  // leave, FAB visibility). `param` is the hash's part after the view name;
+  // `previous` the view shown before (null on first load), so a view
+  // without a tab can go "Back" with history.back() or fall back to Home.
+  window.dispatchEvent(new CustomEvent('viewchange', {
+    detail: { view: name, param: routeParam(), previous: previousView },
+  }));
 }
 
 // Database upgrades (js/db.js): a newer copy of the app in another window
@@ -132,6 +150,7 @@ initDayList({
   showKind: false, // every row is a workout
 });
 initHome();
+initReview();
 initFastCard();
 initDashboard();
 initFab();

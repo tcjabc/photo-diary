@@ -19,6 +19,12 @@
 //             the last 28 days, the last reading as secondary text, Log
 //             weight. Trend rules are in js/weight.js. The body links to
 //             Diet.
+//   Review    this week's rule ("Rule: …", or "Set a rule for this week")
+//             and a one-line headline ("This week: 3 of 4 fasts
+//             completed"); the whole widget links to #review. On Mondays,
+//             when last week had data and this week has no rule, it reads
+//             "Review last week" and links to #review/<last Monday>. No
+//             badge, no notification (js/review.js).
 //
 // Buttons sit outside the links, so a button never navigates and a link
 // never logs anything.
@@ -47,9 +53,12 @@ import { openNewWeight } from './weight-sheet.js';
 import { showToast, showUndoToast } from './toast.js';
 import { SETTINGS_CHANGED } from './settings.js';
 import { DAY_CHANGED } from './day-watch.js';
+import { loadWeek } from './review.js';
+import { weekKey } from './review-metrics.js';
+import { RULES_CHANGED } from './rules.js';
 import { newId } from './db.js';
 import {
-  dateKey, dayRange, weekRange, weekDays, formatAgo, formatDuration,
+  dateKey, dayRange, weekRange, weekDays, formatAgo, formatDuration, addDays,
 } from './time.js';
 
 const MINUTE = 60000;
@@ -133,6 +142,32 @@ async function renderMeals(token) {
     return span;
   }));
   els.mealsFeelings.setAttribute('aria-label', `Feelings today: ${steps.map((s) => s.word).join(', ')}`);
+}
+
+// --- Weekly review -----------------------------------------------------------------
+
+async function renderReview(token) {
+  const now = Date.now();
+  const thisWeek = weekKey(now);
+  const lastWeek = addDays(thisWeek, -7);
+  const isMonday = new Date(now).getDay() === 1;
+  const [current, previous] = await Promise.all([
+    loadWeek(thisWeek, now),
+    isMonday ? loadWeek(lastWeek, now) : null,
+  ]);
+  if (token !== renderToken) return;
+
+  const nudge = isMonday && !current.rule && previous?.summary.hasData;
+  if (nudge) {
+    els.reviewLink.setAttribute('href', `#review/${lastWeek}`);
+    els.reviewRule.textContent = 'Review last week';
+    els.reviewHeadline.textContent = `Last week: ${previous.summary.headline}. Then set a rule for this week.`;
+    return;
+  }
+  els.reviewLink.setAttribute('href', '#review');
+  els.reviewRule.textContent = current.rule ? `Rule: ${current.rule.text}` : 'Set a rule for this week';
+  els.reviewHeadline.textContent = current.summary.headline
+    ? `This week: ${current.summary.headline}` : 'Nothing logged yet this week';
 }
 
 // --- Workouts -----------------------------------------------------------------------
@@ -243,7 +278,7 @@ async function render() {
   if (!active) return;
   const token = ++renderToken;
   try {
-    await Promise.all([renderWater(token), renderMeals(token), renderWorkouts(token), renderWeight(token)]);
+    await Promise.all([renderWater(token), renderMeals(token), renderWorkouts(token), renderWeight(token), renderReview(token)]);
   } catch (err) {
     console.warn('Could not update the dashboard:', err);
   }
@@ -276,6 +311,9 @@ export function initDashboard() {
     weightSpark: document.getElementById('widget-weight-spark'),
     weightLine: document.querySelector('#widget-weight-spark .sparkline-line'),
     weightDot: document.querySelector('#widget-weight-spark .sparkline-dot'),
+    reviewLink: document.getElementById('widget-review-link'),
+    reviewRule: document.getElementById('widget-review-rule'),
+    reviewHeadline: document.getElementById('widget-review-headline'),
   };
   if (!els.waterTotal) return;
 
@@ -288,6 +326,7 @@ export function initDashboard() {
 
   for (const name of [
     MEALS_CHANGED, WORKOUTS_CHANGED, FASTS_CHANGED, WATER_CHANGED, WEIGHT_CHANGED, DAY_CHANGED, WINDOW_FLAGS_CHANGED,
+    RULES_CHANGED,
   ]) {
     window.addEventListener(name, render);
   }
