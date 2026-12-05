@@ -30,9 +30,9 @@ A zero-data-exit PWA: intermittent fasting timer, photo food diary, simple worko
 - Persistent storage: requested on the first meal save of each app load (result ignored). Settings › Backup and restore shows "Protected" / "Not guaranteed" (`navigator.storage.persisted()`), usage from `estimate()`, and a Protect button that reports the real result (iOS may decline).
 - Zip library: fflate (MIT), vendored as `js/vendor/fflate.js` (the npm ESM browser build, byte-identical) with `js/vendor/fflate.LICENSE`. Loaded with `import()` only when a backup or restore starts; precached in `APP_SHELL`. Never load it from a CDN.
 - Back up is two taps, because iOS needs a fresh tap for `navigator.share()`: "Back up" builds the zip (with progress), then "Share backup (X MB)" calls `navigator.share({ files: [file] })` (files only, no title/text) after `canShare`. Without file sharing: a download link with the same file. `lastBackupAt` is set only when the share resolves or the download link is tapped; a cancelled share sheet (AbortError) changes nothing.
-- Format (formatVersion 1, spec in `docs/handoff/05-backups.md`): `photo-diary-backup-YYYY-MM-DD-HHMM.zip` with `data.json` (deflated) and `photos/<id>.jpg` / `thumbs/<id>.jpg` (stored). Meal records list `photo`/`thumb` paths instead of blobs. Settings in the backup are an allowlist (`BACKUP_SETTINGS_KEYS` in `js/backup.js`: theme, protocol, customFastHours); never add secrets to it.
-- Restore is merge-only: validate everything first (zip, data.json, app, formatVersion, record shapes, every image present with the right size, CRC-32 and JPEG start), show a summary (date, counts, new vs already present), then add new ids in batches of 25; existing ids are skipped, nothing is deleted or overwritten. Backup settings are ignored. After any import that added something it fires `meals-changed`, `fasts-changed` and `workouts-changed`, so every view refreshes (single-type imports included).
-- Restore skips workout records that don't match the shape above (`isValidWorkoutRecord`) and says how many in the summary; valid ones merge by id like meals.
+- Format (formatVersion 1, spec in `docs/handoff/05-backups.md`): `photo-diary-backup-YYYY-MM-DD-HHMM.zip` with `data.json` (deflated) and `photos/<id>.jpg` / `thumbs/<id>.jpg` (stored). Meal records list `photo`/`thumb` paths instead of blobs. Settings in the backup are an allowlist (`BACKUP_SETTINGS_KEYS` in `js/backup.js`: theme, protocol, customFastHours, waterBottles, waterGoalMl); never add secrets to it. Water is `stores.water` / `counts.water`; backups made before water existed have neither and still restore (formatVersion stays 1).
+- Restore is merge-only: validate everything first (zip, data.json, app, formatVersion, record shapes, every image present with the right size, CRC-32 and JPEG start), show a summary (date, counts, new vs already present), then add new ids in batches of 25; existing ids are skipped, nothing is deleted or overwritten. Backup settings are ignored. After any import that added something it fires `meals-changed`, `fasts-changed`, `workouts-changed` and `water-changed`, so every view refreshes (single-type imports included).
+- Restore skips workout and water records that don't match their shapes (`isValidWorkoutRecord`, `isValidWaterRecord`; one `SKIP_INVALID` map in `js/restore.js`) and says how many in the summary; valid ones merge by id like meals.
 - Restore rules for fasts (`planFasts` in `js/restore.js`, `importFasts` in `js/fasts.js`), each reported as a summary line:
   - A fast is skipped unless `startedAt` is a number, `endedAt` is null or a number greater than `startedAt`, and `protocolMinutes` is a positive integer. `completed` is recomputed on import.
   - Never two active fasts: if this device already has one, the backup's active fast is skipped (checked again inside the write transaction). If a backup holds several active fasts, only the newest is considered.
@@ -46,6 +46,7 @@ Reuse: ring SVG timer, timer state machine (running/paused/completed, persisted)
 Rebuild fresh: the data model (timestamped media + notes), anything tied to interval rounds or beeps. The workout PWA repo stays untouched.
 
 ## Data model (sketch)
+IndexedDB `photo-diary`, **version 2** (`js/db.js`). Version 2 added the `water` store; `onupgradeneeded` only creates missing stores and indexes, so it is safe from any older version. A new store or index means bumping `DB_VERSION` and adding it to `SCHEMA`. `onversionchange` closes the connection and fires `db-versionchange` (sticky toast "…updated in another window. Reload to continue."); `onblocked` fires `db-blocked` (sticky toast until the open succeeds).
 - fasts: id, startedAt, endedAt|null, protocolMinutes, completed (`js/fasts.js`)
   - At most one active fast (endedAt null). No `endedAt` index and no DB version bump: the active fast is found by scanning the store, and `startFast` checks and adds in one readwrite transaction.
   - Nothing running is stored. Elapsed, remaining and "eating window opens at" are derived from startedAt, protocolMinutes and `Date.now()` (`startedAt + protocolMinutes * 60000`, no calendar maths) and recomputed on load, visibilitychange, pageshow and focus.
@@ -60,13 +61,18 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
   - Effort steps live in one constant, `EFFORT_LABELS` in `js/feelings.js` (re-exported by `js/workouts.js`), as `{ emoji, word }`: 1 😌 Very easy, 2 🙂 Easy, 3 😅 Moderate, 4 😤 Hard, 5 🥵 Very hard. They're shown with the shared `mountRating`.
   - No photo. The store's `date` index is from the first sketch and unused; range reads scan the store (no DB version bump).
   - Cards show the title, a "Workout" type label (left out in the Workouts tab, where every row is a workout), a duration chip ("45 min"), an "emoji word" effort chip and one details line.
+- water: id, takenAt (epoch ms), ml (integer 1-5000), index takenAt (`js/water.js`)
+  - Every save and delete fires `water-changed` (`{ action: 'save'|'delete'|'import', id }`).
+  - Amounts show as "1,250 ml" (`formatMl`, fixed en-US grouping on every device).
+  - Not shown entry by entry on Home. Diet shows one collapsible "Water 1,250 ml" row per day (a rollup, see Entry sources); expanding it lists the entries (time, amount), each opening the edit sheet.
 - weighIns: id, date, kg
 - rules: weekStart, text
-- settings (localStorage, `js/settings.js`): protocol, customFastHours, theme, lastBackupAt, backupBannerSnoozedUntil, installHintDismissed; later aiEndpoint, aiKey (never in backups). `setSetting` fires `settings-changed` (detail `{ key }`).
+- settings (localStorage, `js/settings.js`): protocol, customFastHours, theme, lastBackupAt, backupBannerSnoozedUntil, installHintDismissed, waterBottles, waterGoalMl; later aiEndpoint, aiKey (never in backups). `setSetting` fires `settings-changed` (detail `{ key }`).
+  - Water: `waterBottles` is 1-8 of `{ name (optional, max 20 chars), ml (integer 50-5000) }`, default Glass 250 and Bottle 500 (the quick-add sizes); `waterGoalMl` is an integer 0-10000, default 2000, 0 = no goal. Edited in Settings › Water (`js/water-settings.js`); `getBottles()` / `getWaterGoal()` fall back to the defaults if the stored value is broken.
   - Fasting default: `protocol` is `'16:8' | '18:6' | '20:4' | 'custom'`; `customFastHours` (integer 1-48, default 24) is used when it is `'custom'`. It is only the default for the next fast; the start sheet can override it per fast. Presets live in `PROTOCOLS` in `js/fasts.js`; labels are "16:8" style, or "30h" for custom targets of a day or more.
 
 ## Scope
-- v1: fast timer, photo entries, day grid, quick workout log, backup/restore (all built).
+- v1: fast timer, photo entries, day grid, quick workout log, backup/restore, water log, Home dashboard widgets (all built).
 - v2: weight trend, weekly review, in-fasting-window flags on meals.
 - Later: AI check (user's own endpoint/key), filters, charts.
 
@@ -79,9 +85,13 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
   - Tapping the active tab smooth-scrolls to the top, or jumps there with `prefers-reduced-motion`.
   - `.app-main` pads its bottom by `--scroll-end-clearance` plus the safe area, so the last item scrolls clear of the FAB and tab bar.
 - **Times:** `formatTime` in `js/time.js` is the one time format everywhere: 24-hour, zero-padded "09:03" (hand-rolled, not locale-dependent). Lists use tabular numerals.
-- **Home ("My day"):**
-  - The Fast card (`js/fast-card.js`) shows a status chip, then either Not fasting + Start fast, or the compact ring with elapsed H:MM:SS, the remaining time or "+overtime", the eating-window time, End fast and Edit. It ticks once a second only while Home and the page are visible and a fast is active.
-  - Below it: a Today timeline and a Yesterday section (hidden when empty).
+- **Home ("My day"):** a dashboard of widgets in a fixed order, then a Today timeline and a Yesterday section (hidden when it has no timeline entries; its header shows the day's water total as muted text when non-zero).
+  - **Fast widget** (`js/fast-card.js`, full width): a status chip and a compact row (a 44px mini ring, "Fasting · 0:59:45 left" / "Goal reached · +0:42" / "Not fasting" with the last fast's length, and an inline Start fast when not fasting). Tapping the row (not its buttons) expands the full card (big ring, elapsed H:MM:SS, remaining or "+overtime", the eating-window time, End fast and Edit). The expanded state lives in sessionStorage (`photo-diary.fastWidgetExpanded`); the animation is off with reduced motion. It ticks once a second only while Home and the page are visible and a fast is active.
+  - **Water widget** (half width, `js/dashboard.js`): "1,250 / 2,000 ml" with a progress bar (just "1,250 ml" and no bar when the goal is 0), one quick-add button per bottle ("+250 ml" and the name) and Other (the water sheet). A quick-add saves at once and shows a toast "Added 250 ml" with Undo for 5 s. The header links to Diet.
+  - **Meals widget** (half width): today's count, "Last: Snack · 2h ago" (the latest meal, even from an earlier day), today's feeling emojis in time order and Log meal. The body links to Diet.
+  - **Workouts widget** (full width): "This week: 3 workouts · 2h 10m" (Monday-Sunday, local calendar), the last workout and when, Mon-Sun day dots and Log workout. The body links to Workouts.
+  - Buttons sit outside the links, so a button never navigates. Widgets refresh on meals-, workouts-, fasts- and water-changed, on bottle/goal settings changes, on resume (visibilitychange, pageshow), on `day-changed` and once a minute while Home shows.
+  - **Day watch** (`js/day-watch.js`): fires `day-changed` (`{ key }`) when the local date changes, from a timer aimed just after midnight (capped at 1 h) plus a check on visibilitychange, pageshow and focus. Home and the dashboard rebuild on it.
 - **Home timeline (`js/home.js`):** rows are collapsed to one line.
   - Collapsed: time, the dot on the rail, a one-line title with an ellipsis, and a fixed-width feeling-emoji column (reserved when empty, so emojis line up).
   - Each row is a `<button aria-expanded aria-controls>`; tapping it toggles the panel, and several can be open. The panel shows:
@@ -90,17 +100,19 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
     - an Edit button, which opens the sheet. Tapping the row itself never opens the sheet.
   - Open rows live in memory only while Home shows. They survive the re-render after an edit and are cleared on leave.
   - Photo blob URLs are created on expand and revoked on collapse, re-render and leave.
-- **Diet and Workouts:** one shared module, `js/day-list.js`, mounted twice by `js/app.js` with `initDayList({ view, types, listId, loadMoreId, emptyText, errorText, showKind })`. Diet uses `['meal', 'fast']`; Workouts uses `['workout']` with `showKind: false`.
+- **Diet and Workouts:** one shared module, `js/day-list.js`, mounted twice by `js/app.js` with `initDayList({ view, types, listId, loadMoreId, emptyText, errorText, showKind })`. Diet uses `['meal', 'fast', 'water']`; Workouts uses `['workout']` with `showKind: false`.
   - It loads 14-day windows from the newest entry of those types, and "Load more" adds the 14 days ending at the next older one (empty stretches are skipped).
   - Photo meals are grid tiles and everything else is a row. Tapping one opens its edit sheet.
-- **Entry sources (`js/entries.js`):** meals, workouts and ended fasts. A new type is one more source with `list`, `latestBefore`, `open` and `changeEvent`.
+  - Rollup types (water) get one collapsible row per day under that day's cards instead of a card each; open rows are remembered while the tab shows.
+- **Entry sources (`js/entries.js`):** meals, workouts, ended fasts and water. A new type is one more source with `list`, `latestBefore`, `open` and `changeEvent`.
+  - A source with `rollup: { label, value(entries) }` (water) is shown as one row per day in the day lists and left out of the Home timeline (`TIMELINE_TYPES`; `rollupFor(type)`).
   - `listEntries`, `latestEntryBefore` and `changeEventsFor` take an optional `types` array.
   - Entries carry card fields: `kind` (a small type label, "Workout"; empty for meals and fasts), `chips` (an array), `feeling` (a `{ emoji, word }` step or null) and `details`. They also carry fields for Home's expanded row: `label` (slot or type), `facts` (`[{ term, value }]`) and `note` (the full details).
   - Cards are rendered by `entryText` in `js/entry-text.js`, with the feeling as an "emoji word" chip. `entryLabel` summarises a card for screen readers, in words only.
 - **FAB:** adding entries goes through the floating "+" (`js/fab.js`) on Home, Diet and Workouts (hidden on Settings), not per-view Add buttons.
-  - The same menu shows everywhere, rendered from one `MENU_ITEMS` array (`{ action, label, run, liveLabel?, soon? }`): Log meal, Log workout and Start fast / End fast. The `liveLabel` is refreshed each time the menu opens.
+  - The same menu shows everywhere, rendered from one `MENU_ITEMS` array (`{ action, label, run, liveLabel?, soon? }`): Log meal, Log water, Log workout and Start fast / End fast. The `liveLabel` is refreshed each time the menu opens.
   - A new item is one more entry; unbuilt ones (`soon: true`) stay visible as disabled "Soon".
-- One shared add/edit sheet per entry type, outside `<main>` (meals: `js/meal-sheet.js`; workouts: `js/workout-sheet.js`; fasts: `js/fast-sheet.js` with modes start, end, edit-active (Discard), edit-ended (Delete)). All use `js/sheet.js` for open/close, backdrop, Escape, the sessionStorage draft and the keep-exact-time rule. Saving or deleting dispatches a change event (`meals-changed`, `workouts-changed`, `fasts-changed` with `{ action: 'start'|'edit'|'end'|'discard'|'delete'|'import', id }`) that every view listens to, so whatever is showing refreshes.
+- One shared add/edit sheet per entry type, outside `<main>` (meals: `js/meal-sheet.js`; workouts: `js/workout-sheet.js`; water: `js/water-sheet.js`, amount with bottle chips and a time never in the future, Delete with a confirm in edit mode; fasts: `js/fast-sheet.js` with modes start, end, edit-active (Discard), edit-ended (Delete)). All use `js/sheet.js` for open/close, backdrop, Escape, the sessionStorage draft and the keep-exact-time rule. Saving or deleting dispatches a change event (`meals-changed`, `workouts-changed`, `water-changed`, `fasts-changed` with `{ action: 'start'|'edit'|'end'|'discard'|'delete'|'import', id }`) that every view listens to, so whatever is showing refreshes.
 - Fast sheet validation: start never in the future; end after the start and never in the future; custom hours whole 1-48. An untouched "now" time field in start/end mode means the moment the button is tapped.
 - Shared building blocks:
   - `js/protocol-picker.js`: 16:8 / 18:6 / 20:4 / Custom + hours, used by the fast sheet and Settings › Fasting.
@@ -108,6 +120,7 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
   - `js/rating.js`: `mountRating`, a reusable N-step rating. Steps show their emoji, the ends show their words, and the selected value reads "emoji word". aria-labels use the words. Meals use it with `FEELING_LABELS`, workouts with `EFFORT_LABELS`.
   - `js/entry-text.js`: card text (title, meta "Slot · time", chips, the feeling chip, one details line).
   - `js/day-list.js`: the Diet and Workouts lists.
+  - `js/toast.js`: `showToast(message, { action: { label, run }, duration = 5000 })` → `{ dismiss }`. One `role="status"` region above the FAB and tab bar (safe areas respected); up to 3 stack, oldest dropped first; the timer pauses while hovered or focused; `duration: 0` is sticky. Used for quick-add Undo and the DB upgrade notices.
 - The install hint sits at the top of `<main>` in the page flow, so it never covers the FAB or lists.
 
 ## Deploys and versioning

@@ -71,11 +71,14 @@
   --ring-size-compact: min(176px, 48vw); /* Home fast card */
   --text-ring-compact: var(--text-xl);   /* H:MM:SS inside the compact ring */
   --ring-complete: var(--success);       /* goal reached */
+  --ring-size-mini: var(--tap-target);   /* Fast widget's compact row */
+  --ring-stroke-mini: 28;                /* thicker, so it reads at 44px */
 
   /* Forms */
   --text-input: 1rem;            /* must stay >= 16px or iOS zooms on focus */
   --textarea-min-height: 5.5rem;
   --input-narrow: 7rem;          /* short numeric fields (custom fast hours) */
+  --input-ml: 5.5rem;            /* bottle size in Settings › Water */
 
   /* Sheet (dialog) */
   --overlay: rgb(2 6 23 / 0.6);
@@ -110,9 +113,18 @@
   --timeline-photo: 9rem;        /* photo in an expanded row */
   --facts-term-width: 5.5rem;    /* "Duration", "Protocol" in expanded rows */
 
+  /* Home dashboard widgets */
+  --widget-gap: var(--space-3);
+  --meter-height: 0.5rem;        /* water progress bar */
+  --week-dot: 0.75rem;           /* Mon-Sun workout dots */
+  --chevron-size: 1.25rem;
+  --chevron-open-rotate: 180deg; /* expanded Fast widget */
+  --duration-expand: var(--duration-ring);
+
   /* Elevation / layering */
   --z-tabbar: 10;
   --z-fab: 15;
+  --z-toast: 20;
   --shadow-raised: 0 -1px 0 var(--border);
 
   /* Motion */

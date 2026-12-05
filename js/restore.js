@@ -23,9 +23,11 @@
 // import is imported as ended at the backup's export time. Every rule
 // that changes what is imported adds a line to the summary.
 //
-// Workouts: records that don't match the workout shape (isValidWorkoutRecord
-// in js/workouts.js) are skipped and counted in the summary; the rest merge
-// by id like meals.
+// Workouts and water: records that don't match their shape
+// (isValidWorkoutRecord in js/workouts.js, isValidWaterRecord in
+// js/water.js) are skipped and counted in the summary; the rest merge by
+// id like meals. Backups from before water existed have no stores.water,
+// which is the same as an empty list.
 import { STORES, getAllKeys, addMany } from './db.js';
 import { notifyMealsChanged } from './meals.js';
 import {
@@ -33,6 +35,7 @@ import {
 } from './fasts.js';
 import { formatDateTime } from './time.js';
 import { isValidWorkoutRecord, notifyWorkoutsChanged } from './workouts.js';
+import { isValidWaterRecord, notifyWaterChanged } from './water.js';
 import { BACKUP_APP, BACKUP_FORMAT_VERSION, PLAIN_STORES, MEAL_BATCH, loadZipLibrary } from './backup.js';
 
 // An error whose message is meant for the user.
@@ -42,6 +45,23 @@ const NOT_A_BACKUP = "This file isn't a Photo Diary backup.";
 const DAMAGED = "This backup file is damaged and can't be read. Try another copy.";
 
 const ALL_STORES = [STORES.meals, ...PLAIN_STORES];
+
+// Stores whose invalid records are skipped (with a summary note) instead of
+// rejecting the backup as damaged.
+const SKIP_INVALID = {
+  [STORES.workouts]: {
+    valid: isValidWorkoutRecord,
+    note: (n) => (n === 1
+      ? "1 workout is missing a title or time, or has an invalid value, and won't be imported."
+      : `${n} workouts are missing a title or time, or have invalid values, and won't be imported.`),
+  },
+  [STORES.water]: {
+    valid: isValidWaterRecord,
+    note: (n) => (n === 1
+      ? "1 water entry has an invalid time or amount and won't be imported."
+      : `${n} water entries have an invalid time or amount and won't be imported.`),
+  },
+};
 
 // An active fast in a backup older than this is imported as ended.
 const STALE_ACTIVE_MS = 48 * 60 * 60 * 1000;
@@ -221,16 +241,17 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
   if (!data.stores || typeof data.stores !== 'object') throw new BackupError(DAMAGED);
 
   // Records per store, de-duplicated by id (first one wins). Invalid
-  // workouts are dropped here (and reported); a bad record in any other
-  // store means a damaged backup.
+  // workouts and water records are dropped here (and reported); a bad
+  // record in any other store means a damaged backup.
   const records = {};
-  let invalidWorkouts = 0;
+  const invalid = {};
   for (const name of ALL_STORES) {
     let list = data.stores[name] ?? [];
     if (!Array.isArray(list)) throw new BackupError(DAMAGED);
-    if (name === STORES.workouts) {
-      const valid = list.filter(isValidWorkoutRecord);
-      invalidWorkouts = list.length - valid.length;
+    invalid[name] = 0;
+    if (SKIP_INVALID[name]) {
+      const valid = list.filter(SKIP_INVALID[name].valid);
+      invalid[name] = list.length - valid.length;
       list = valid;
     }
     if (!list.every(isRecord)) throw new BackupError(DAMAGED);
@@ -275,13 +296,10 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
     if (name === STORES.fasts) {
       ({ fresh, notes } = await planFasts(fresh, { exportedAtMs, now: Date.now() }));
     }
-    const invalid = name === STORES.workouts ? invalidWorkouts : 0;
-    perStore[name] = { total: records[name].length + invalid, new: fresh.length, fresh };
+    perStore[name] = { total: records[name].length + invalid[name], new: fresh.length, fresh };
   }
-  if (invalidWorkouts) {
-    notes.push(invalidWorkouts === 1
-      ? "1 workout is missing a title or time, or has an invalid value, and won't be imported."
-      : `${invalidWorkouts} workouts are missing a title or time, or have invalid values, and won't be imported.`);
+  for (const [name, rule] of Object.entries(SKIP_INVALID)) {
+    if (invalid[name]) notes.push(rule.note(invalid[name]));
   }
 
   return {
@@ -325,6 +343,7 @@ export async function importBackup(plan, { onProgress = () => {} } = {}) {
       notifyMealsChanged({ action: 'import' });
       notifyFastsChanged({ action: 'import' });
       notifyWorkoutsChanged({ action: 'import' });
+      notifyWaterChanged({ action: 'import' });
     }
   };
 

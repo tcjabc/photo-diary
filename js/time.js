@@ -152,3 +152,38 @@ export function formatTimeRange(startMs, endMs) {
   if (dateKey(startMs) === dateKey(endMs)) return `${formatTime(startMs)} – ${formatTime(endMs)}`;
   return `${formatDayTime(startMs)} – ${formatDayTime(endMs)}`;
 }
+
+// The local week (Monday 00:00 to the next Monday 00:00) containing `ms`,
+// as [startMs, endMs). Built from calendar dates, so DST weeks are exact.
+export function weekRange(ms) {
+  const d = new Date(ms);
+  const sinceMonday = (d.getDay() + 6) % 7; // Mon 0 … Sun 6
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - sinceMonday);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+  return [start.getTime(), end.getTime()];
+}
+
+// The 7 days (Mon-Sun) of the week containing `ms`: [{ key, label, start }]
+// with key 'YYYY-MM-DD', label the short weekday ("Mon").
+export function weekDays(ms) {
+  const [start] = weekRange(ms);
+  const first = new Date(start);
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+    return { key: dateKey(day.getTime()), label: weekdayFormat.format(day), start: day.getTime() };
+  });
+}
+
+// Compact "time since": "just now", "5m ago", "2h ago", "yesterday",
+// "3d ago" (calendar days for anything before today).
+export function formatAgo(ms, now = Date.now()) {
+  const minutes = Math.floor(Math.max(0, now - ms) / 60000);
+  const days = -dayOffset(ms, now);
+  if (days === 0 || minutes < 60) {
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes}m ago`;
+    return `${Math.floor(minutes / 60)}h ago`;
+  }
+  if (days === 1) return 'yesterday';
+  return `${days}d ago`;
+}

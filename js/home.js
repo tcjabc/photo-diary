@@ -1,8 +1,11 @@
-// Home ("My day"): Today and Yesterday timelines (the Fast card above them
-// is js/fast-card.js).
+// Home ("My day"): Today and Yesterday timelines, under the dashboard
+// widgets (js/fast-card.js, js/dashboard.js).
 //
-// - Timelines are built from js/entries.js (all entry sources merged), so
-//   new entry types appear here without changes to this file.
+// - Timelines are built from js/entries.js (TIMELINE_TYPES: every source
+//   except rollups), so new entry types appear here without changes to
+//   this file. Water is a rollup: it never gets rows here; the Yesterday
+//   header shows the day's water total instead (Today's is in the water
+//   widget).
 // - Each row is collapsed to one line: time (HH:MM), the dot on the rail,
 //   the title (one line, ellipsis) and a fixed-width feeling-emoji column
 //   (kept empty when there is no feeling, so emojis line up). The row is a
@@ -15,9 +18,11 @@
 //   a row stays open after editing it) and forgotten when Home is left.
 // - Photos: a blob URL is created when a row expands and revoked when it
 //   collapses, on every re-render and when Home is left.
-// - Re-renders on entering Home, on any entry change event, and when the
-//   app comes back to the foreground (the day may have changed).
-import { listEntries, openEntry, ENTRY_CHANGE_EVENTS } from './entries.js';
+// - Re-renders on entering Home, on any entry change event, when the app
+//   comes back to the foreground and when the date rolls over (DAY_CHANGED).
+import { listEntries, openEntry, ENTRY_CHANGE_EVENTS, TIMELINE_TYPES } from './entries.js';
+import { waterTotal, formatMl } from './water.js';
+import { DAY_CHANGED } from './day-watch.js';
 import { dateKey, dayRange, formatTime } from './time.js';
 
 let els = null;
@@ -49,10 +54,12 @@ async function render() {
 
   let today;
   let yesterday;
+  let yesterdayWater;
   try {
-    [today, yesterday] = await Promise.all([
-      listEntries(todayStart, todayEnd),
-      listEntries(yesterdayStart, todayStart),
+    [today, yesterday, yesterdayWater] = await Promise.all([
+      listEntries(todayStart, todayEnd, TIMELINE_TYPES),
+      listEntries(yesterdayStart, todayStart, TIMELINE_TYPES),
+      waterTotal(yesterdayStart, todayStart),
     ]);
   } catch (err) {
     console.warn('Could not load the timeline:', err);
@@ -71,6 +78,8 @@ async function render() {
   els.todayEmpty.hidden = today.length > 0;
   fillTimeline(els.yesterday, yesterday);
   els.yesterdaySection.hidden = yesterday.length === 0;
+  els.yesterdayWater.textContent = yesterdayWater > 0 ? `Water ${formatMl(yesterdayWater)}` : '';
+  els.yesterdayWater.hidden = yesterdayWater === 0;
 
   // Forget open rows whose entry is gone (deleted, or moved off these days).
   for (const key of [...expanded]) if (!entriesByKey.has(key)) expanded.delete(key);
@@ -219,6 +228,7 @@ export function initHome() {
     todayEmpty: document.getElementById('home-today-empty'),
     yesterday: document.getElementById('home-yesterday'),
     yesterdaySection: document.getElementById('home-yesterday-section'),
+    yesterdayWater: document.getElementById('home-yesterday-water'),
   };
   if (!els.today) return;
 
@@ -226,6 +236,7 @@ export function initHome() {
   els.yesterday.addEventListener('click', onTimelineClick);
 
   for (const name of ENTRY_CHANGE_EVENTS) window.addEventListener(name, render);
+  window.addEventListener(DAY_CHANGED, render);
 
   // Coming back to the app (possibly on a new day): refresh. This never
   // touches the sheets, which may be open over Home.

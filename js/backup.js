@@ -9,7 +9,9 @@
 //   photos/<id>.jpg    meal photoBlob (stored, no compression)
 //   thumbs/<id>.jpg    meal thumbBlob (stored)
 // Meal records in data.json have their blobs replaced by "photo"/"thumb"
-// paths. Settings are a safe allowlist (theme, protocol, customFastHours): no keys/secrets.
+// paths. Settings are a safe allowlist (BACKUP_SETTINGS_KEYS): no keys/secrets.
+// Water (DB version 2) is one more plain store: stores.water, counts.water;
+// backups made before it simply have no water (the restore copes).
 //
 // Memory: meals are read 25 at a time, each photo goes into the zip as it
 // is read, and zip output chunks are folded into Blob parts every few MB,
@@ -23,10 +25,14 @@ export const BACKUP_FORMAT_VERSION = 1;
 
 // The only settings that go into a backup. Never add secrets (AI key,
 // endpoint) here.
-export const BACKUP_SETTINGS_KEYS = Object.freeze(['theme', 'protocol', 'customFastHours']);
+export const BACKUP_SETTINGS_KEYS = Object.freeze([
+  'theme', 'protocol', 'customFastHours', 'waterBottles', 'waterGoalMl',
+]);
 
 // Stores other than meals: small records, no blobs.
-export const PLAIN_STORES = Object.freeze([STORES.fasts, STORES.workouts, STORES.weighIns, STORES.rules]);
+export const PLAIN_STORES = Object.freeze([
+  STORES.fasts, STORES.workouts, STORES.weighIns, STORES.rules, STORES.water,
+]);
 
 // Fired on window after a backup was shared or downloaded.
 export const BACKUP_SAVED = 'backup-saved';
@@ -41,10 +47,12 @@ export function loadZipLibrary() {
 export const photoPath = (id) => `photos/${id}.jpg`;
 export const thumbPath = (id) => `thumbs/${id}.jpg`;
 
-// Entries on the device (meals, fasts, workouts, weigh-ins), for the
-// Settings counts and the Home backup reminder.
+// Entries on the device (meals, fasts, workouts, water, weigh-ins), for
+// the Settings counts and the Home backup reminder.
 export async function countEntries() {
-  const counts = await Promise.all([STORES.meals, STORES.fasts, STORES.workouts, STORES.weighIns].map(count));
+  const counts = await Promise.all(
+    [STORES.meals, STORES.fasts, STORES.workouts, STORES.water, STORES.weighIns].map(count),
+  );
   return counts.reduce((a, b) => a + b, 0);
 }
 

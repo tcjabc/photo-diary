@@ -1,5 +1,5 @@
 // Shared day-grouped entry list, mounted once per list tab:
-//   Diet     - initDayList({ view: 'diet', types: ['meal', 'fast'], … })
+//   Diet     - initDayList({ view: 'diet', types: ['meal', 'fast', 'water'], … })
 //   Workouts - initDayList({ view: 'workouts', types: ['workout'], … })
 // Entries come from the shared sources in js/entries.js, filtered by
 // `types`; newest day first.
@@ -13,13 +13,20 @@
 // - Thumbnails go through a shared lazy loader (js/thumbs.js): blob URLs
 //   only near the viewport, all revoked on re-render and when the tab is
 //   left (the list DOM is emptied then too).
+// - Rollup types (water, see js/entries.js) aren't cards: each day gets
+//   one collapsible row under its cards, "Water · 1,250 ml". Expanding it
+//   lists that day's entries (time, amount) as buttons that open the edit
+//   sheet. Open rows are remembered while the tab shows (so a row stays
+//   open after an edit) and forgotten when it is left.
 // - Tapping an entry opens its edit sheet via openEntry(). Adding is done
 //   from the FAB. A change event for one of `types` reloads the loaded
 //   range if the tab is showing.
-import { listEntries, latestEntryBefore, openEntry, changeEventsFor } from './entries.js';
+import {
+  listEntries, latestEntryBefore, openEntry, changeEventsFor, rollupFor,
+} from './entries.js';
 import { entryText, entryLabel } from './entry-text.js';
 import { createThumbLoader } from './thumbs.js';
-import { dateKey, formatDayHeading } from './time.js';
+import { dateKey, formatDayHeading, formatTime } from './time.js';
 
 const WINDOW_DAYS = 14;
 
@@ -64,6 +71,7 @@ export function initDayList({
   let renderToken = 0;         // ignores stale async loads
   const thumbs = createThumbLoader();
   const entriesByKey = new Map(); // "type:id" -> entry, for tap handling
+  const openRollups = new Set();  // "type:YYYY-MM-DD" of expanded rollup rows
 
   function teardownList() {
     thumbs.reset();
@@ -159,10 +167,26 @@ export function initDayList({
       section.className = 'day-group';
       const heading = document.createElement('h2');
       heading.textContent = formatDayHeading(key);
-      const grid = document.createElement('div');
-      grid.className = 'meal-grid';
-      for (let i = entries.length - 1; i >= 0; i -= 1) grid.append(entryCard(entries[i]));
-      section.append(heading, grid);
+      section.append(heading);
+      // Oldest first within the day; rollup types collected separately.
+      const cards = [];
+      const rolled = new Map(); // type -> entries
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        const entry = entries[i];
+        if (rollupFor(entry.type)) {
+          if (!rolled.has(entry.type)) rolled.set(entry.type, []);
+          rolled.get(entry.type).push(entry);
+        } else {
+          cards.push(entry);
+        }
+      }
+      if (cards.length) {
+        const grid = document.createElement('div');
+        grid.className = 'meal-grid';
+        for (const entry of cards) grid.append(entryCard(entry));
+        section.append(grid);
+      }
+      for (const [type, list] of rolled) section.append(rollupRow(type, key, list));
       frag.append(section);
     }
     els.list.append(frag);
@@ -196,9 +220,91 @@ export function initDayList({
     return card;
   }
 
+  function chevron() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'widget-chevron');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M6 9l6 6 6-6');
+    svg.append(path);
+    return svg;
+  }
+
+  // One row per rollup type and day: a toggle button and a list of entries.
+  function rollupRow(type, day, list) {
+    const { label, value } = rollupFor(type);
+    const rowKey = `${type}:${day}`;
+    const panelId = `${listId}-${type}-${day}`;
+    const open = openRollups.has(rowKey);
+
+    const wrap = document.createElement('div');
+    wrap.className = `rollup rollup-${type}`;
+    wrap.classList.toggle('is-expanded', open);
+
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'rollup-toggle';
+    toggle.dataset.rollup = rowKey;
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-controls', panelId);
+    const name = document.createElement('span');
+    name.className = 'rollup-label';
+    name.textContent = label;
+    const total = document.createElement('span');
+    total.className = 'rollup-value';
+    total.textContent = value(list);
+    const count = document.createElement('span');
+    count.className = 'rollup-count';
+    count.textContent = `${list.length}×`;
+    toggle.append(name, total, count, chevron());
+    toggle.setAttribute('aria-label', `${label}, ${value(list)}, ${list.length} ${list.length === 1 ? 'entry' : 'entries'}`);
+
+    const items = document.createElement('ul');
+    items.className = 'rollup-items';
+    items.id = panelId;
+    items.hidden = !open;
+    for (const entry of list) {
+      const key = `${entry.type}:${entry.id}`;
+      entriesByKey.set(key, entry);
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rollup-entry';
+      btn.dataset.entryKey = key;
+      const time = formatTime(entry.at);
+      const timeEl = document.createElement('span');
+      timeEl.className = 'rollup-time';
+      timeEl.textContent = time;
+      const amount = document.createElement('span');
+      amount.className = 'rollup-amount';
+      amount.textContent = entry.title;
+      const edit = document.createElement('span');
+      edit.className = 'rollup-edit';
+      edit.textContent = 'Edit';
+      btn.append(timeEl, amount, edit);
+      btn.setAttribute('aria-label', `Edit ${label.toLowerCase()}, ${entry.title} at ${time}`);
+      li.append(btn);
+      items.append(li);
+    }
+
+    wrap.append(toggle, items);
+    return wrap;
+  }
+
   els.loadMore.addEventListener('click', loadOlder);
   els.list.addEventListener('click', (event) => {
-    const card = event.target.closest('.meal-card');
+    const toggle = event.target.closest('[data-rollup]');
+    if (toggle) {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      if (open) openRollups.add(toggle.dataset.rollup);
+      else openRollups.delete(toggle.dataset.rollup);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.parentElement.classList.toggle('is-expanded', open);
+      document.getElementById(toggle.getAttribute('aria-controls')).hidden = !open;
+      return;
+    }
+    const card = event.target.closest('.meal-card, .rollup-entry');
     const entry = card && entriesByKey.get(card.dataset.entryKey);
     if (entry) openEntry(entry);
   });
@@ -216,6 +322,7 @@ export function initDayList({
     } else if (!showing && active) {
       active = false;
       renderToken += 1;
+      openRollups.clear();
       teardownList();
     }
   });

@@ -1,7 +1,7 @@
 // Floating "+" button with a quick-log menu (Home, Diet and Workouts;
 // hidden on Settings). The same menu everywhere, rendered from MENU_ITEMS:
-// Log meal (the meal sheet), Log workout (the workout sheet) and
-// Start fast / End fast (the fast sheet).
+// Log meal (the meal sheet), Log water (the water sheet), Log workout (the
+// workout sheet) and Start fast / End fast (the fast sheet).
 //
 // Adding an item is one more object in MENU_ITEMS:
 //   action    - unique id (data-action)
@@ -17,6 +17,7 @@
 import { openNewMeal } from './meal-sheet.js';
 import { openFastAction } from './fast-sheet.js';
 import { openNewWorkout } from './workout-sheet.js';
+import { openNewWater } from './water-sheet.js';
 import { peekActiveFast, getActiveFast } from './fasts.js';
 
 const VIEWS_WITH_FAB = new Set(['home', 'diet', 'workouts']);
@@ -25,6 +26,7 @@ const fastLabel = (active) => (active ? 'End fast' : 'Start fast');
 
 const MENU_ITEMS = [
   { action: 'log-meal', label: 'Log meal', run: openNewMeal },
+  { action: 'log-water', label: 'Log water', run: openNewWater },
   { action: 'log-workout', label: 'Log workout', run: openNewWorkout },
   {
     action: 'fast',

@@ -7,6 +7,7 @@ import { getSetting, setSetting } from './settings.js';
 import { MEALS_CHANGED } from './meals.js';
 import { FASTS_CHANGED } from './fasts.js';
 import { WORKOUTS_CHANGED } from './workouts.js';
+import { WATER_CHANGED } from './water.js';
 import { countEntries, BACKUP_SAVED } from './backup.js';
 import { revealBackupSection } from './backup-ui.js';
 import { formatRelative } from './time.js';
@@ -67,6 +68,7 @@ export function initBackupReminder() {
   window.addEventListener(MEALS_CHANGED, update);
   window.addEventListener(FASTS_CHANGED, update);
   window.addEventListener(WORKOUTS_CHANGED, update);
+  window.addEventListener(WATER_CHANGED, update);
   window.addEventListener(BACKUP_SAVED, update);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') update();

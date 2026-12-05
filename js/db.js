@@ -14,9 +14,23 @@
 //             index is from the first sketch and unused; see js/workouts.js)
 //   weighIns: { id, date, kg }
 //   rules:    { id, weekStart, text }
+//   water:    { id, takenAt, ml } (added in version 2)
+//
+// Versions: 1 = the first five stores; 2 = adds `water` (index takenAt).
+// Upgrades only ever add stores/indexes, never touch existing data.
+//
+// Events on window (no DOM here; js/app.js shows them as toasts):
+//   DB_VERSION_CHANGE  a newer version of the app (another window or tab)
+//                      wants to upgrade: this connection is closed, the
+//                      page should reload.
+//   DB_BLOCKED         this page wants to upgrade but an older window
+//                      still has the database open.
 
 const DB_NAME = 'photo-diary';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+
+export const DB_VERSION_CHANGE = 'db-versionchange';
+export const DB_BLOCKED = 'db-blocked';
 
 export const STORES = Object.freeze({
   fasts: 'fasts',
@@ -24,6 +38,7 @@ export const STORES = Object.freeze({
   workouts: 'workouts',
   weighIns: 'weighIns',
   rules: 'rules',
+  water: 'water',
 });
 
 // store name -> list of [indexName, keyPath]
@@ -33,6 +48,7 @@ const SCHEMA = {
   [STORES.workouts]: [['date', 'date']],
   [STORES.weighIns]: [['date', 'date']],
   [STORES.rules]: [['weekStart', 'weekStart']],
+  [STORES.water]: [['takenAt', 'takenAt']],
 };
 
 let dbPromise = null;
@@ -66,12 +82,16 @@ export function openDB() {
       db.onversionchange = () => {
         db.close();
         dbPromise = null;
+        window.dispatchEvent(new CustomEvent(DB_VERSION_CHANGE));
       };
       resolve(db);
     };
 
+    // An older window still has version 1 open (and didn't close on its
+    // versionchange). The open continues by itself once it closes.
     request.onblocked = () => {
       console.warn('IndexedDB upgrade blocked: close other open tabs of this app.');
+      window.dispatchEvent(new CustomEvent(DB_BLOCKED));
     };
 
     request.onerror = () => {

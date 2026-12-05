@@ -77,6 +77,12 @@ export async function listWorkoutsInRange(startMs, endMs) {
     .sort((a, b) => a.takenAt - b.takenAt);
 }
 
+// The most recent workout, or null (Home workouts widget).
+export async function latestWorkout() {
+  const all = await getAll(STORES.workouts);
+  return all.reduce((best, w) => (!best || w.takenAt > best.takenAt ? w : best), null);
+}
+
 // takenAt of the latest workout with takenAt < ms, or null (list paging).
 export async function latestWorkoutBefore(ms) {
   const all = await getAll(STORES.workouts);

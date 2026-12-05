@@ -18,6 +18,8 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Navigation restructure: tabs Home / Diet / Workouts / Settings (`#diary` redirects to `#diet`); a shared day list (`js/day-list.js`) for Diet (meals + fasts) and Workouts; scroll to top on tab change and on re-tapping the active tab; FAB on Home, Diet and Workouts
 - [x] Home timeline as collapsed one-line rows (time, title, feeling emoji column) that expand for details, photo and Edit
 - [x] Feeling emoji on both scales (`js/feelings.js`); the rating shows emoji; one 24-hour time format everywhere
+- [x] Water log: quick-add bottle sizes with a 5 s Undo toast, a water sheet (amount, time, edit, delete), "Log water" in the FAB, a daily goal, bottle sizes in Settings, per-day water rows in Diet, water in backups
+- [x] Home dashboard widgets: Fast (compact, expands to the full card), Water, Meals and Workouts (this week, Mon-Sun), refreshed on every change, on resume and at midnight
 
 ## v2
 - [ ] Weight entry + 7-day rolling average
@@ -49,6 +51,8 @@ Status key: [ ] planned, [~] in progress, [x] live
 - One active fast at a time; no `endedAt` index (no DB version bump); completed fasts sit at their `endedAt` in timelines; `completed` = target reached at end time
 - No "Still fasting?" hint: Goal reached with overtime covers a forgotten fast
 - Restore and fasts: invalid fast records are skipped; a backup's active fast is skipped when one is running locally; with none running, a backup's active fast older than 48 h is imported as ended at the backup's export time; all reported in the summary
+- Water: record `{ id, takenAt, ml (integer 1-5000) }` in a new `water` store (DB version 2, the first version bump); quick-add saves at once with Undo; bottle sizes (1-8, 50-5000 ml) and the daily goal (0 = none) are settings and in the backup allowlist; water isn't shown entry by entry on Home, and Diet shows one collapsible row per day
+- Home dashboard: fixed widget order (Fast, Water + Meals side by side, Workouts), no customisation; weeks run Monday to Sunday on the local calendar
 - Versioning: one `APP_VERSION` (`YYYY.MM.DD-N`) in `js/version.js`, shared by the page and the service worker; updates wait for a tap instead of auto-activating
 
 ## Open questions

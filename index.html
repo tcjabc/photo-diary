@@ -63,14 +63,70 @@
       <button type="button" class="icon-button" data-dismiss aria-label="Remind me tomorrow">×</button>
     </aside>
 
-    <!-- Fast card (js/fast-card.js renders the chip and #home-fast-body). -->
-    <section class="home-section card home-fast" id="home-fast" aria-labelledby="home-fast-title">
-      <header class="fast-head">
-        <h2 id="home-fast-title">Fast</h2>
-        <span class="chip status-chip" id="home-fast-chip"></span>
-      </header>
-      <div class="fast-body" id="home-fast-body"></div>
-    </section>
+    <!-- Dashboard widgets, fixed order: Fast (js/fast-card.js), then Water,
+         Meals and Workouts (js/dashboard.js). Buttons never sit inside links. -->
+    <div class="widgets">
+      <section class="widget widget-wide home-fast" id="home-fast" aria-labelledby="home-fast-title">
+        <header class="fast-head">
+          <h2 id="home-fast-title">Fast</h2>
+          <span class="chip status-chip" id="home-fast-chip"></span>
+        </header>
+        <div class="fast-compact">
+          <button type="button" class="fast-toggle" id="home-fast-toggle" aria-expanded="false" aria-controls="home-fast-panel">
+            <span class="fast-mini" id="home-fast-mini" hidden></span>
+            <span class="fast-summary">
+              <span class="fast-summary-main" id="home-fast-main"></span>
+              <span class="fast-summary-sub" id="home-fast-sub"></span>
+            </span>
+            <svg class="widget-chevron fast-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <button type="button" class="primary compact" id="home-fast-start" hidden>Start fast</button>
+        </div>
+        <div class="widget-expand" id="home-fast-panel">
+          <div class="widget-expand-inner">
+            <div class="fast-body" id="home-fast-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="widget widget-water" aria-labelledby="widget-water-title">
+        <a class="widget-link widget-head" href="#diet">
+          <h2 id="widget-water-title">Water</h2>
+          <svg class="widget-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </a>
+        <p class="widget-stat" id="widget-water-total"></p>
+        <div class="meter" id="widget-water-meter" role="progressbar" aria-label="Water today" aria-valuemin="0" aria-valuemax="100">
+          <span class="meter-fill"></span>
+        </div>
+        <div class="quick-add" id="widget-water-quick" role="group" aria-label="Add water"></div>
+      </section>
+
+      <section class="widget widget-meals" aria-labelledby="widget-meals-title">
+        <a class="widget-link widget-body" href="#diet">
+          <div class="widget-head">
+            <h2 id="widget-meals-title">Meals</h2>
+            <svg class="widget-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <p class="widget-stat" id="widget-meals-count"></p>
+          <p class="widget-detail" id="widget-meals-last" hidden></p>
+          <p class="feeling-strip" id="widget-meals-feelings" role="img" hidden></p>
+        </a>
+        <button type="button" class="compact widget-action" id="widget-meals-log">Log meal</button>
+      </section>
+
+      <section class="widget widget-wide widget-workouts" aria-labelledby="widget-workouts-title">
+        <a class="widget-link widget-body" href="#workouts">
+          <div class="widget-head">
+            <h2 id="widget-workouts-title">Workouts</h2>
+            <svg class="widget-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </div>
+          <p class="widget-stat" id="widget-workouts-week"></p>
+          <p class="widget-detail" id="widget-workouts-last" hidden></p>
+          <div class="week-days" id="widget-workouts-days" role="img"></div>
+        </a>
+        <button type="button" class="compact widget-action" id="widget-workouts-log">Log workout</button>
+      </section>
+    </div>
 
     <section class="home-section" aria-labelledby="home-today-title">
       <h2 id="home-today-title">Today</h2>
@@ -79,7 +135,10 @@
     </section>
 
     <section class="home-section" id="home-yesterday-section" aria-labelledby="home-yesterday-title" hidden>
-      <h2 id="home-yesterday-title">Yesterday</h2>
+      <header class="section-head">
+        <h2 id="home-yesterday-title">Yesterday</h2>
+        <span class="section-note" id="home-yesterday-water" hidden></span>
+      </header>
       <ol class="timeline" id="home-yesterday"></ol>
     </section>
   </section>
@@ -121,6 +180,26 @@
           <legend class="field-label">Default protocol for new fasts</legend>
           <div id="setting-protocol"></div>
           <p class="form-error" id="setting-protocol-error" role="alert" hidden></p>
+        </fieldset>
+      </li>
+    </ul>
+
+    <h2>Water</h2>
+    <ul class="settings-list">
+      <li class="settings-row is-stacked">
+        <div class="field">
+          <label class="field-label" for="setting-water-goal">Daily goal (ml)</label>
+          <input class="input input-narrow" type="number" id="setting-water-goal" inputmode="numeric" min="0" max="10000" step="50" aria-describedby="setting-water-goal-hint">
+          <p class="field-hint" id="setting-water-goal-hint">0 turns the goal off.</p>
+          <p class="form-error" id="setting-water-goal-error" role="alert" hidden></p>
+        </div>
+      </li>
+      <li class="settings-row is-stacked">
+        <fieldset class="field">
+          <legend class="field-label">Bottle sizes (quick add on Home)</legend>
+          <ul class="bottle-list" id="setting-bottles"></ul>
+          <p class="form-error" id="setting-bottles-error" role="alert" hidden></p>
+          <button type="button" class="compact bottle-add" id="setting-bottle-add">Add bottle size</button>
         </fieldset>
       </li>
     </ul>
@@ -285,6 +364,35 @@
       <button type="button" class="danger" id="workout-delete" hidden>Delete</button>
       <button type="button" data-sheet-close>Cancel</button>
       <button type="submit" class="primary" id="workout-save" disabled>Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Add/edit water sheet (js/water-sheet.js). -->
+<dialog class="sheet" id="water-sheet" aria-labelledby="water-sheet-title">
+  <form class="sheet-body" id="water-form" method="dialog" novalidate>
+    <header class="sheet-header">
+      <h2 class="sheet-title" id="water-sheet-title">Log water</h2>
+      <button type="button" class="icon-button" data-sheet-close aria-label="Close" autofocus>×</button>
+    </header>
+
+    <div class="field">
+      <label class="field-label" for="water-ml">Amount (ml)</label>
+      <input class="input input-narrow" type="number" id="water-ml" name="ml" inputmode="numeric" min="1" max="5000" step="1" placeholder="ml" enterkeyhint="done">
+      <div class="chip-row" id="water-presets" role="group" aria-label="Bottle sizes"></div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="water-time">Time</label>
+      <input class="input" type="datetime-local" id="water-time" name="takenAt">
+    </div>
+
+    <p class="form-error" id="water-error" role="alert" hidden></p>
+
+    <div class="button-row sheet-actions">
+      <button type="button" class="danger" id="water-delete" hidden>Delete</button>
+      <button type="button" data-sheet-close>Cancel</button>
+      <button type="submit" class="primary" id="water-save" disabled>Save</button>
     </div>
   </form>
 </dialog>

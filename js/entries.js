@@ -1,6 +1,10 @@
 // Entry sources, shared by Home (Today/Yesterday timeline) and the Diet
 // and Workouts day lists (js/day-list.js).
 //
+// Rollup sources (water) have `rollup: { label, value(entries) }`: lists
+// show them as one collapsible row per day ("Water · 1,250 ml") instead of
+// one card each, and the Home timeline leaves them out (TIMELINE_TYPES).
+//
 // Each source turns one kind of record into common entries:
 //   { type, id, at (epoch ms), title, kind, meta, metaWithTime, chips,
 //     feeling, details, thumbBlob|null, label, facts, note }
@@ -37,6 +41,10 @@ import {
   describeWorkout, listWorkoutsInRange, latestWorkoutBefore, formatMinutes, WORKOUTS_CHANGED,
 } from './workouts.js';
 import { openWorkoutForEdit } from './workout-sheet.js';
+import {
+  listWaterInRange, latestWaterBefore, formatMl, WATER_CHANGED,
+} from './water.js';
+import { openWaterForEdit } from './water-sheet.js';
 import { feelingStep } from './feelings.js';
 import { joinMeta } from './entry-text.js';
 import { formatTime, formatDayTime } from './time.js';
@@ -137,6 +145,38 @@ const SOURCES = [
       openWorkoutForEdit(id);
     },
   },
+  {
+    type: 'water',
+    changeEvent: WATER_CHANGED,
+    rollup: {
+      label: 'Water',
+      value: (entries) => formatMl(entries.reduce((sum, e) => sum + e.ml, 0)),
+    },
+    async list(startMs, endMs) {
+      const records = await listWaterInRange(startMs, endMs);
+      return records.map((r) => ({
+        type: 'water',
+        id: r.id,
+        at: r.takenAt,
+        ml: r.ml,
+        title: formatMl(r.ml),
+        kind: 'Water',
+        meta: '',
+        metaWithTime: formatTime(r.takenAt),
+        chips: [],
+        feeling: null,
+        details: '',
+        thumbBlob: null,
+        label: 'Water',
+        facts: [],
+        note: '',
+      }));
+    },
+    latestBefore: latestWaterBefore,
+    open(id) {
+      openWaterForEdit(id);
+    },
+  },
 ];
 
 function sourcesFor(types) {
@@ -150,6 +190,14 @@ export function changeEventsFor(types = null) {
 
 // Every entry change event (Home).
 export const ENTRY_CHANGE_EVENTS = changeEventsFor();
+
+// Types shown one by one in the Home timeline (everything but rollups).
+export const TIMELINE_TYPES = SOURCES.filter((s) => !s.rollup).map((s) => s.type);
+
+// { label, value(entries) } for a rollup type, or null.
+export function rollupFor(type) {
+  return SOURCES.find((s) => s.type === type)?.rollup ?? null;
+}
 
 // Entries with startMs <= at < endMs, oldest first.
 export async function listEntries(startMs, endMs, types = null) {

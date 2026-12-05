@@ -1,5 +1,16 @@
-// Home Fast card: owns #home-fast-body and the status chip #home-fast-chip.
+// Home Fast widget (the first dashboard widget): owns the status chip
+// #home-fast-chip, the compact row and the expandable full card
+// #home-fast-body.
 //
+// Compact row (always shown): a toggle <button aria-expanded> with a mini
+// ring and one summary line, "Fasting · 0:59:45 left" / "Goal reached ·
+// +0:42" / "Not fasting" (+ the last fast's length). When not fasting and
+// collapsed, an inline Start fast button sits next to it (outside the
+// toggle, so it never toggles). Tapping the toggle expands the full card
+// below (grid-rows transition in CSS, none with reduced motion). The
+// expanded state lasts for the session (sessionStorage).
+//
+// Full card states:
 // States (all derived from the stored record and Date.now(), never from a
 // running counter):
 //   none     "Not fasting", time since the last fast ended, the default
@@ -23,6 +34,8 @@ import { createRing, updateRing } from './ring.js';
 import { SETTINGS_CHANGED } from './settings.js';
 import { formatHMS, formatDuration, formatWhen, formatRelative } from './time.js';
 
+const EXPANDED_KEY = 'photo-diary.fastWidgetExpanded';
+
 const CHIP = {
   none: 'Eating window',
   fasting: 'Fasting',
@@ -37,6 +50,61 @@ let timer = null;
 let phase = null;      // phase currently rendered
 let parts = null;      // live nodes of the rendered phase
 let lastA11yMinute = null;
+let mini = null;       // the compact row's ring
+
+// "0:42" (H:MM) for the compact goal line.
+function formatHM(ms) {
+  const minutes = Math.floor(Math.max(0, ms) / 60000);
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+function readExpanded() {
+  try {
+    return sessionStorage.getItem(EXPANDED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setExpanded(open, { save = true } = {}) {
+  els.widget.classList.toggle('is-expanded', open);
+  els.toggle.setAttribute('aria-expanded', String(open));
+  if (save) {
+    try {
+      sessionStorage.setItem(EXPANDED_KEY, open ? '1' : '0');
+    } catch {
+      // best effort
+    }
+  }
+  paintCompact(Date.now());
+}
+
+function isExpanded() {
+  return els.widget.classList.contains('is-expanded');
+}
+
+// The compact row: mini ring, summary line, inline Start button.
+function paintCompact(now) {
+  if (!state) return;
+  const active = state.active;
+  els.mini.hidden = !active;
+  els.start.hidden = Boolean(active) || isExpanded();
+  if (!active) {
+    els.main.textContent = 'Not fasting';
+    const { lastEnded } = state;
+    els.sub.textContent = lastEnded
+      ? `Last fast ${formatDuration(lastEnded.endedAt - lastEnded.startedAt)}`
+      : 'No fasts yet';
+    return;
+  }
+  const p = fastProgress(active, now);
+  updateRing(mini, { fraction: p.fraction });
+  mini.classList.toggle('is-complete', p.goalReached);
+  els.main.textContent = p.goalReached
+    ? `Goal reached · +${formatHM(p.overtime)}`
+    : `Fasting · ${formatHMS(p.remaining, { ceil: true })} left`;
+  els.sub.textContent = `${protocolLabel(active.protocolMinutes)} fast`;
+}
 
 function phaseOf(now) {
   if (!state?.active) return 'none';
@@ -86,6 +154,7 @@ function renderActive() {
 function paint() {
   if (!els || !state) return;
   const now = Date.now();
+  paintCompact(now);
   const next = phaseOf(now);
   if (next !== phase) {
     phase = next;
@@ -160,7 +229,11 @@ async function refresh() {
     state = null;
     phase = null;
     els.chip.textContent = '';
-    els.body.replaceChildren(el('p', 'placeholder', "Couldn't load your fast. Try reopening the app."));
+    els.main.textContent = "Couldn't load your fast.";
+    els.sub.textContent = 'Try reopening the app.';
+    els.mini.hidden = true;
+    els.start.hidden = true;
+    els.body.replaceChildren();
     return;
   }
   paint();
@@ -177,10 +250,27 @@ function onResume() {
 
 export function initFastCard() {
   els = {
+    widget: document.getElementById('home-fast'),
     body: document.getElementById('home-fast-body'),
     chip: document.getElementById('home-fast-chip'),
+    toggle: document.getElementById('home-fast-toggle'),
+    mini: document.getElementById('home-fast-mini'),
+    main: document.getElementById('home-fast-main'),
+    sub: document.getElementById('home-fast-sub'),
+    start: document.getElementById('home-fast-start'),
   };
   if (!els.body) return;
+
+  // Decorative: the summary line says the same in words.
+  mini = createRing({ ariaLabel: 'Fast progress' });
+  mini.classList.add('ring-mini');
+  mini.removeAttribute('role');
+  mini.setAttribute('aria-hidden', 'true');
+  els.mini.replaceChildren(mini);
+
+  els.toggle.addEventListener('click', () => setExpanded(!isExpanded()));
+  els.start.addEventListener('click', openFastAction);
+  setExpanded(readExpanded(), { save: false });
 
   window.addEventListener(FASTS_CHANGED, refresh);
   window.addEventListener(SETTINGS_CHANGED, () => {

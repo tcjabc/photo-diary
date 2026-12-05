@@ -14,6 +14,12 @@ import { initInstallHint } from './install-hint.js';
 import { initMealSheet } from './meal-sheet.js';
 import { initFastSheet } from './fast-sheet.js';
 import { initWorkoutSheet } from './workout-sheet.js';
+import { initWaterSheet } from './water-sheet.js';
+import { initWaterSettings } from './water-settings.js';
+import { initDashboard } from './dashboard.js';
+import { initDayWatch } from './day-watch.js';
+import { showToast } from './toast.js';
+import { openDB, DB_VERSION_CHANGE, DB_BLOCKED } from './db.js';
 import { initFastCard } from './fast-card.js';
 import { initFastSettings } from './fast-settings.js';
 import { initDayList } from './day-list.js';
@@ -66,6 +72,25 @@ function showView(name) {
   window.dispatchEvent(new CustomEvent('viewchange', { detail: { view: name } }));
 }
 
+// Database upgrades (js/db.js): a newer copy of the app in another window
+// closed this page's connection, or an older window is holding up this
+// page's upgrade. Both are sticky toasts.
+function initDbNotices() {
+  let shown = false;
+  window.addEventListener(DB_VERSION_CHANGE, () => {
+    if (shown) return;
+    shown = true;
+    showToast('Photo Diary was updated in another window. Reload to continue.', {
+      duration: 0,
+      action: { label: 'Reload', run: () => location.reload() },
+    });
+  });
+  window.addEventListener(DB_BLOCKED, () => {
+    const toast = showToast('Updating… close Photo Diary in other windows or tabs to finish.', { duration: 0 });
+    openDB().then(() => toast.dismiss(), () => {});
+  });
+}
+
 function initTabBar() {
   const tabbar = document.querySelector('.tabbar');
   tabbar?.addEventListener('click', (event) => {
@@ -76,20 +101,23 @@ function initTabBar() {
   });
 }
 
+initDbNotices();
 initTheme();
 initInstallHint();
 initMealSheet();
 initFastSheet();
 initWorkoutSheet();
+initWaterSheet();
+initDayWatch();
 // Feature modules before the first showView, so they hear the first
 // 'viewchange'.
 initDayList({
   view: 'diet',
-  types: ['meal', 'fast'],
+  types: ['meal', 'fast', 'water'],
   listId: 'diet-list',
   loadMoreId: 'diet-load-more',
-  emptyText: 'No meals or fasts yet. Tap + to log a meal or start a fast.',
-  errorText: "Couldn't load your meals and fasts. Try reopening the app.",
+  emptyText: 'Nothing logged yet. Tap + to log a meal or water, or start a fast.',
+  errorText: "Couldn't load your meals, fasts and water. Try reopening the app.",
 });
 initDayList({
   view: 'workouts',
@@ -102,11 +130,13 @@ initDayList({
 });
 initHome();
 initFastCard();
+initDashboard();
 initFab();
 initUpdates();
 initBackupUi();
 initBackupReminder();
 initFastSettings();
+initWaterSettings();
 initTabBar();
 
 window.addEventListener('hashchange', () => showView(viewFromHash()));

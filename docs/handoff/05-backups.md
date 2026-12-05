@@ -78,6 +78,7 @@ A zip named `photo-diary-backup-YYYY-MM-DD-HHMM.zip` (local time of the backup).
 
 - Meal records are written as stored, except that `photoBlob`/`thumbBlob` (and any other Blob field) are dropped and replaced by `photo`/`thumb` paths when present. Meals are sorted by `takenAt`.
 - `settings` is an allowlist (`BACKUP_SETTINGS_KEYS`: theme, protocol). It never includes `lastBackupAt` or future AI endpoint/key fields. Restore ignores it in v1.
+- Since handoff 09 (water): `stores.water` holds `{ id, takenAt, ml }` records and `counts.water` their number; the settings allowlist adds `waterBottles` and `waterGoalMl`. Both are additions within formatVersion 1: a backup without `stores.water` restores as before, and invalid water records are skipped with a note.
 - A reader must refuse `formatVersion` greater than it knows. A future format change bumps `formatVersion`, and the restore code then handles older versions explicitly.
 
 ## Decisions

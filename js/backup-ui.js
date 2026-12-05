@@ -13,6 +13,7 @@ import { getSetting, setSetting } from './settings.js';
 import { MEALS_CHANGED } from './meals.js';
 import { FASTS_CHANGED } from './fasts.js';
 import { WORKOUTS_CHANGED } from './workouts.js';
+import { WATER_CHANGED } from './water.js';
 import { createBackup, countEntries, BACKUP_SAVED } from './backup.js';
 import { readBackup, importBackup, BackupError } from './restore.js';
 import { formatDateTime, formatRelative } from './time.js';
@@ -29,6 +30,7 @@ const STORE_NOUNS = {
   [STORES.workouts]: ['workout', 'workouts'],
   [STORES.weighIns]: ['weigh-in', 'weigh-ins'],
   [STORES.rules]: ['weekly rule', 'weekly rules'],
+  [STORES.water]: ['water entry', 'water entries'],
 };
 
 function plural(n, [one, many]) {
@@ -400,7 +402,7 @@ export function initBackupUi() {
     if (file) startRestore(file);
   });
 
-  for (const name of [MEALS_CHANGED, FASTS_CHANGED, WORKOUTS_CHANGED]) {
+  for (const name of [MEALS_CHANGED, FASTS_CHANGED, WORKOUTS_CHANGED, WATER_CHANGED]) {
     window.addEventListener(name, () => {
       if (active) renderCounts();
     });
