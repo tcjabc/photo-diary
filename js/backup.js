@@ -8,8 +8,10 @@
 //                        exportedAtMs, counts, stores, settings } (deflated)
 //   photos/<id>.jpg    meal photoBlob (stored, no compression)
 //   thumbs/<id>.jpg    meal thumbBlob (stored)
-// Meal records in data.json have their blobs replaced by "photo"/"thumb"
-// paths. Settings are a safe allowlist (BACKUP_SETTINGS_KEYS): no keys/secrets.
+//   photos/<id>-drink.jpg, thumbs/<id>-drink.jpg
+//                      the meal's drinkPhotoBlob / drinkThumbBlob (stored)
+// Meal records in data.json have their blobs replaced by "photo"/"thumb"/
+// "drinkPhoto"/"drinkThumb" paths; the drink text is a plain field. Settings are a safe allowlist (BACKUP_SETTINGS_KEYS): no keys/secrets.
 // Water (DB version 2) is one more plain store: stores.water, counts.water;
 // backups made before it simply have no water (the restore copes).
 //
@@ -46,6 +48,20 @@ export function loadZipLibrary() {
 
 export const photoPath = (id) => `photos/${id}.jpg`;
 export const thumbPath = (id) => `thumbs/${id}.jpg`;
+export const drinkPhotoPath = (id) => `photos/${id}-drink.jpg`;
+export const drinkThumbPath = (id) => `thumbs/${id}-drink.jpg`;
+
+// Blob field -> [path field in data.json, path for a meal id].
+export const MEAL_IMAGES = Object.freeze([
+  ['photoBlob', 'photo', photoPath],
+  ['thumbBlob', 'thumb', thumbPath],
+  ['drinkPhotoBlob', 'drinkPhoto', drinkPhotoPath],
+  ['drinkThumbBlob', 'drinkThumb', drinkThumbPath],
+]);
+
+function hasImages(meal) {
+  return MEAL_IMAGES.some(([blob]) => Boolean(meal[blob]));
+}
 
 // Entries on the device (meals, fasts, workouts, water, weigh-ins), for
 // the Settings counts and the Home backup reminder.
@@ -89,11 +105,12 @@ function createSink() {
 function mealForExport(meal) {
   const out = {};
   for (const [key, value] of Object.entries(meal)) {
-    if (key === 'photoBlob' || key === 'thumbBlob' || value instanceof Blob) continue;
+    if (value instanceof Blob || MEAL_IMAGES.some(([blob]) => blob === key)) continue;
     out[key] = value;
   }
-  if (meal.photoBlob) out.photo = photoPath(meal.id);
-  if (meal.thumbBlob) out.thumb = thumbPath(meal.id);
+  for (const [blob, field, path] of MEAL_IMAGES) {
+    if (meal[blob]) out[field] = path(meal.id);
+  }
   return out;
 }
 
@@ -142,7 +159,7 @@ export async function createBackup({ onProgress = () => {}, now = Date.now() } =
   let withImages = 0;
   // Total for the progress text: one quick pass over the records (Blobs in
   // IndexedDB are references; this doesn't read image bytes).
-  const totalWithImages = await countMatching(STORES.meals, (m) => Boolean(m.photoBlob || m.thumbBlob));
+  const totalWithImages = await countMatching(STORES.meals, hasImages);
   onProgress({ done: 0, total: totalWithImages });
 
   for (let i = 0; i < mealIds.length; i += MEAL_BATCH) {
@@ -150,15 +167,13 @@ export async function createBackup({ onProgress = () => {}, now = Date.now() } =
     for (const meal of batch) {
       if (!meal) continue; // deleted while the backup was running
       const mtime = Number.isFinite(meal.takenAt) ? meal.takenAt : now;
-      if (meal.photoBlob) {
-        addStored(photoPath(meal.id), await blobBytes(meal.photoBlob), mtime);
-        photos += 1;
+      for (const [blob, field, path] of MEAL_IMAGES) {
+        if (!meal[blob]) continue;
+        addStored(path(meal.id), await blobBytes(meal[blob]), mtime);
+        if (field === 'photo' || field === 'drinkPhoto') photos += 1;
+        else thumbs += 1;
       }
-      if (meal.thumbBlob) {
-        addStored(thumbPath(meal.id), await blobBytes(meal.thumbBlob), mtime);
-        thumbs += 1;
-      }
-      if (meal.photoBlob || meal.thumbBlob) {
+      if (hasImages(meal)) {
         withImages += 1;
         onProgress({ done: withImages, total: Math.max(totalWithImages, withImages) });
       }

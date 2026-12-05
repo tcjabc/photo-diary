@@ -126,6 +126,10 @@
   --timeline-photo: 9rem;        /* photo in an expanded row */
   --facts-term-width: 5.5rem;    /* "Duration", "Protocol" in expanded rows */
 
+  /* Drink on meals */
+  --drink-thumb: 4rem;           /* meal sheet preview, Home expanded row */
+  --drink-thumb-sm: 1.75rem;     /* next to the drink line on Diet cards */
+
   /* Home dashboard widgets */
   --widget-gap: var(--space-3);
   --meter-height: 0.5rem;        /* water progress bar */

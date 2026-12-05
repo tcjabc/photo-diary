@@ -5,20 +5,25 @@
 //
 // - The sheet shows the full photo through one blob URL, revoked when the
 //   photo changes or the sheet closes.
-// - Fields: title ("What did you have?"), photo, slot, time, feeling
-//   rating (js/rating.js with FEELING_LABELS), details (stored as `note`).
-//   Save needs a title or a photo.
+// - Fields: title ("What did you have?"), photo, drink ("What did you
+//   drink?") with its own photo, slot, time, feeling rating (js/rating.js
+//   with FEELING_LABELS), details (stored as `note`). Save needs a title, a
+//   photo, a drink or a drink photo (hasMealContent).
+// - The drink photo goes through the same pipeline (processPhoto) and is
+//   shown as a thumbnail with Replace / Remove; its blob URL is revoked when
+//   it changes and when the sheet closes.
 // - Draft safety: while the sheet is open, title/slot/time/feeling/details
 //   are mirrored to
 //   sessionStorage. If iOS reloads the app (e.g. while the camera is open),
 //   the draft is restored and the sheet reopened on load, over whichever
 //   view is showing. A photo that was picked but not saved can't be
-//   restored (Blobs aren't in the draft); the sheet says so.
+//   restored (Blobs aren't in the draft); the sheet says so. The same goes
+//   for the drink text (restored) and the drink photo (lost, with a note).
 // - Open/close, backdrop, Escape, the draft store and the keep-exact-time
 //   rule come from js/sheet.js (shared with the fast sheet).
 import {
   SLOTS, FEELING_LABELS, defaultSlotFor, getMeal, saveMeal, deleteMeal, requestPersistOnce,
-  splitLegacyNote,
+  splitLegacyNote, hasMealContent, normalizeDrink, DRINK_MAX,
 } from './meals.js';
 import { mountRating } from './rating.js';
 import { processPhoto } from './image.js';
@@ -67,15 +72,28 @@ function currentTakenAt() {
   return timeFromInput(els.time.value, sheet.originalTakenAt);
 }
 
+// A drink photo is present (a partial restore can leave only the thumb).
+function hasDrinkPhoto() {
+  return Boolean(sheet.drinkPhotoBlob || sheet.drinkThumbBlob);
+}
+
 function canSave() {
-  return !sheet.processing && !sheet.saving
-    && (Boolean(sheet.photoBlob) || els.mealTitle.value.trim() !== '');
+  return !sheet.processing && !sheet.drinkProcessing && !sheet.saving
+    && hasMealContent({
+      title: els.mealTitle.value,
+      photoBlob: sheet.photoBlob,
+      drink: els.drink.value,
+      drinkPhotoBlob: hasDrinkPhoto(),
+    });
 }
 
 function updateControls() {
   els.save.disabled = !canSave();
   els.removePhoto.hidden = !sheet.photoBlob || sheet.processing;
   els.photoStatus.hidden = !sheet.processing;
+  els.drinkStatus.hidden = !sheet.drinkProcessing;
+  els.drinkRemove.hidden = !hasDrinkPhoto() || sheet.drinkProcessing;
+  els.drinkPickText.textContent = hasDrinkPhoto() ? 'Replace' : 'Add drink photo';
 }
 
 function setError(message) {
@@ -98,6 +116,23 @@ function showPreview() {
   }
 }
 
+// The drink thumbnail (the 360px thumb, or the photo if there is none).
+function showDrinkPreview() {
+  if (sheet.drinkPreviewUrl) {
+    URL.revokeObjectURL(sheet.drinkPreviewUrl);
+    sheet.drinkPreviewUrl = null;
+  }
+  const blob = sheet.drinkThumbBlob ?? sheet.drinkPhotoBlob;
+  if (blob) {
+    sheet.drinkPreviewUrl = URL.createObjectURL(blob);
+    els.drinkPreview.src = sheet.drinkPreviewUrl;
+    els.drinkPreview.hidden = false;
+  } else {
+    els.drinkPreview.removeAttribute('src');
+    els.drinkPreview.hidden = true;
+  }
+}
+
 // --- Draft (sessionStorage) -----------------------------------------------------
 
 function writeDraft() {
@@ -106,12 +141,14 @@ function writeDraft() {
     mode: sheet.mode,
     id: sheet.record?.id ?? null,
     title: els.mealTitle.value,
+    drink: els.drink.value,
     feeling: feeling.value,
     note: els.note.value,
     slot: currentSlot(),
     slotTouched: sheet.slotTouched,
     takenAt: currentTakenAt(),
     lostPhoto: sheet.photoChanged && Boolean(sheet.photoBlob),
+    lostDrinkPhoto: sheet.drinkPhotoChanged && Boolean(sheet.drinkPhotoBlob),
   });
 }
 
@@ -129,6 +166,11 @@ function openSheet({ mode, record = null, draft = null }) {
     photoBlob: record?.photoBlob ?? null,
     thumbBlob: record?.thumbBlob ?? null,
     photoChanged: false,
+    drinkPhotoBlob: record?.drinkPhotoBlob ?? null,
+    drinkThumbBlob: record?.drinkThumbBlob ?? null,
+    drinkPhotoChanged: false,
+    drinkProcessing: false,
+    drinkPreviewUrl: null,
     slotTouched: Boolean(draft?.slotTouched ?? mode === 'edit'),
     processing: false,
     saving: false,
@@ -139,16 +181,20 @@ function openSheet({ mode, record = null, draft = null }) {
   els.heading.textContent = mode === 'edit' ? 'Edit meal' : 'New meal';
   // An older entry with only a note opens with its first line as the title
   // and the rest as details, matching how the lists show it.
-  const legacy = !draft && record && !record.title?.trim() && record.note?.trim()
+  // (Not for a meal with a drink: its drink is the title in the lists.)
+  const legacy = !draft && record && !record.title?.trim() && record.note?.trim() && !normalizeDrink(record.drink)
     ? splitLegacyNote(record.note) : null;
   els.mealTitle.value = draft?.title ?? legacy?.title ?? record?.title ?? '';
+  els.drink.value = draft?.drink ?? normalizeDrink(record?.drink);
   feeling.value = draft ? draft.feeling : record?.feeling;
   els.note.value = draft?.note ?? legacy?.details ?? record?.note ?? '';
   els.time.value = toDateTimeLocal(takenAt);
   setSlot(draft?.slot ?? record?.slot ?? defaultSlotFor(takenAt));
   els.delete.hidden = mode !== 'edit';
-  setError(draft?.lostPhoto ? 'The app reloaded and the new photo was lost. Please add it again.' : '');
+  const lost = [draft?.lostPhoto && 'photo', draft?.lostDrinkPhoto && 'drink photo'].filter(Boolean);
+  setError(lost.length ? `The app reloaded and the new ${lost.join(' and ')} ${lost.length > 1 ? 'were' : 'was'} lost. Please add ${lost.length > 1 ? 'them' : 'it'} again.` : '');
   showPreview();
+  showDrinkPreview();
   updateControls();
 
   dialog.open();
@@ -164,10 +210,14 @@ function closeSheet() {
 function onSheetClosed() {
   sheetSession += 1;
   if (sheet?.previewUrl) URL.revokeObjectURL(sheet.previewUrl);
+  if (sheet?.drinkPreviewUrl) URL.revokeObjectURL(sheet.drinkPreviewUrl);
   sheet = null;
   els.preview.removeAttribute('src');
   els.preview.hidden = true;
+  els.drinkPreview.removeAttribute('src');
+  els.drinkPreview.hidden = true;
   els.mealTitle.value = '';
+  els.drink.value = '';
   feeling.value = null;
   els.note.value = '';
   setError('');
@@ -205,6 +255,44 @@ async function onPhotoPicked(event) {
   }
 }
 
+async function onDrinkPhotoPicked(event) {
+  const input = event.target;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || !sheet) return;
+
+  const session = sheetSession;
+  sheet.drinkProcessing = true;
+  setError('');
+  updateControls();
+  try {
+    const { photoBlob, thumbBlob } = await processPhoto(file);
+    if (session !== sheetSession) return; // sheet closed meanwhile
+    sheet.drinkPhotoBlob = photoBlob;
+    sheet.drinkThumbBlob = thumbBlob;
+    sheet.drinkPhotoChanged = true;
+    showDrinkPreview();
+  } catch (err) {
+    console.warn('Drink photo processing failed:', err);
+    if (session === sheetSession) setError("Couldn't read that photo. Try another one.");
+  } finally {
+    if (session === sheetSession) {
+      sheet.drinkProcessing = false;
+      updateControls();
+      writeDraft();
+    }
+  }
+}
+
+function onRemoveDrinkPhoto() {
+  sheet.drinkPhotoBlob = null;
+  sheet.drinkThumbBlob = null;
+  sheet.drinkPhotoChanged = true;
+  showDrinkPreview();
+  updateControls();
+  writeDraft();
+}
+
 function onRemovePhoto() {
   sheet.photoBlob = null;
   sheet.thumbBlob = null;
@@ -228,6 +316,15 @@ async function onSave(event) {
 
   if (feeling.value) record.feeling = feeling.value;
   else delete record.feeling;
+
+  const drink = normalizeDrink(els.drink.value);
+  if (drink) record.drink = drink;
+  else delete record.drink;
+
+  for (const key of ['drinkPhotoBlob', 'drinkThumbBlob']) {
+    if (sheet[key]) record[key] = sheet[key];
+    else delete record[key];
+  }
 
   const note = els.note.value.trim();
   if (note) record.note = note;
@@ -321,6 +418,12 @@ export function initMealSheet() {
     slots: document.getElementById('meal-slot'),
     time: document.getElementById('meal-time'),
     note: document.getElementById('meal-note'),
+    drink: document.getElementById('meal-drink'),
+    drinkPreview: document.getElementById('meal-drink-preview'),
+    drinkStatus: document.getElementById('meal-drink-status'),
+    drinkInput: document.getElementById('meal-drink-photo'),
+    drinkPickText: document.getElementById('meal-drink-pick-text'),
+    drinkRemove: document.getElementById('meal-drink-remove'),
     error: document.getElementById('meal-error'),
     delete: document.getElementById('meal-delete'),
     save: document.getElementById('meal-save'),
@@ -338,6 +441,19 @@ export function initMealSheet() {
   els.cameraInput.addEventListener('change', onPhotoPicked);
   els.libraryInput.addEventListener('change', onPhotoPicked);
   els.removePhoto.addEventListener('click', onRemovePhoto);
+  els.drinkInput.addEventListener('change', onDrinkPhotoPicked);
+  els.drinkRemove.addEventListener('click', onRemoveDrinkPhoto);
+  els.drink.maxLength = DRINK_MAX;
+  els.drink.addEventListener('input', () => {
+    updateControls();
+    writeDraft();
+  });
+  els.drink.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      els.drink.blur();
+    }
+  });
   els.delete.addEventListener('click', onDelete);
 
   els.mealTitle.addEventListener('input', () => {

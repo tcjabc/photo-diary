@@ -5,13 +5,19 @@
 // whichever view is showing can refresh, wherever the change came from.
 //
 // Record: { id, takenAt (epoch ms), slot, title?, feeling? (1-5), note?,
-//           photoBlob?, thumbBlob? }
+//           photoBlob?, thumbBlob?, drink?, drinkPhotoBlob?, drinkThumbBlob? }
 // - title: "What did you have?"; note: the "Details" field (the stored name
 //   stays `note`). Both trimmed; absent when empty.
-// - New and edited meals have a title or a photo (enforced by the UI).
-//   Entries saved before titles existed may have only a note: describeMeal()
-//   shows its first line as the title.
-// - title and feeling aren't indexed, so no DB version bump was needed.
+// - drink: "What did you drink?" (trimmed, at most DRINK_MAX characters,
+//   absent when empty), with its own optional photo, re-encoded like the
+//   meal photo (1600px q0.8 + 360px q0.7 thumb). Drinks never count towards
+//   water.
+// - New and edited meals have at least one of title, photo, drink or drink
+//   photo (hasMealContent, enforced by the sheet). Entries saved before
+//   titles existed may have only a note: describeMeal() shows its first
+//   line as the title.
+// - title, feeling and the drink fields aren't indexed, so no DB version
+//   bump was needed.
 import { STORES, get, put, remove, getAllByIndex, getPageByIndex } from './db.js';
 import { feelingStep } from './feelings.js';
 
@@ -38,23 +44,42 @@ export function slotLabel(id) {
 // integer `feeling` (index + 1).
 export { FEELING_LABELS } from './feelings.js';
 
+export const DRINK_MAX = 120;
+
+// The drink text as stored: trimmed, cut to DRINK_MAX characters, '' if
+// there is none (or it isn't a string).
+export function normalizeDrink(value) {
+  return typeof value === 'string' ? value.trim().slice(0, DRINK_MAX).trim() : '';
+}
+
+// Save rule for new and edited meals.
+export function hasMealContent({ title, photoBlob, drink, drinkPhotoBlob }) {
+  return Boolean(title?.trim() || photoBlob || drink?.trim() || drinkPhotoBlob);
+}
+
 export function feelingLabel(value) {
   return feelingStep('meal', value)?.word ?? null;
 }
 
 // What a card shows for a meal (Diet and Home):
-//   title   - the title; else the note's first line (older entries); else the slot
-//   slot    - slot label, or null when the title already is the slot label
-//   details - the note, only when a real title is the main text
-//   feeling - the feeling word, or null
+//   title        - the title; else the drink; else the note's first line
+//                  (older entries, which never have a drink); else the slot
+//   slot         - slot label, or null when the title already is the slot label
+//   details      - the note, unless its first line is used as the title
+//   feeling      - the feeling word, or null
+//   drink        - the drink text ('' if none)
+//   drinkIsTitle - the drink is shown as the title (so not again below it)
 export function describeMeal(meal) {
   const title = meal.title?.trim() ?? '';
   const note = meal.note?.trim() ?? '';
+  const drink = normalizeDrink(meal.drink);
   const slot = slotLabel(meal.slot);
-  if (title) return { title, slot, details: note, feeling: feelingLabel(meal.feeling) };
+  const feeling = feelingLabel(meal.feeling);
+  if (title) return { title, slot, details: note, feeling, drink, drinkIsTitle: false };
+  if (drink) return { title: drink, slot, details: note, feeling, drink, drinkIsTitle: true };
   const { title: firstLine } = splitLegacyNote(note);
-  if (firstLine) return { title: firstLine, slot, details: '', feeling: feelingLabel(meal.feeling) };
-  return { title: slot, slot: null, details: '', feeling: feelingLabel(meal.feeling) };
+  if (firstLine) return { title: firstLine, slot, details: '', feeling, drink, drinkIsTitle: false };
+  return { title: slot, slot: null, details: '', feeling, drink, drinkIsTitle: false };
 }
 
 // An untitled entry's note split into its first line (used as the title)

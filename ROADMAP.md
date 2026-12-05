@@ -20,6 +20,8 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Feeling emoji on both scales (`js/feelings.js`); the rating shows emoji; one 24-hour time format everywhere
 - [x] Water log: quick-add bottle sizes with a 5 s Undo toast, a water sheet (amount, time, edit, delete), "Log water" in the FAB, a daily goal, bottle sizes in Settings, per-day water rows in Diet, water in backups
 - [x] Home dashboard widgets: Fast (compact, expands to the full card), Water, Meals and Workouts (this week, Mon-Sun), refreshed on every change, on resume and at midnight
+- [x] Eating window in the Fast widget: phases Fasting (blue ring fills, counts up) / Eating window (amber ring drains, counts down) / Window closed / Not fasting, from one helper (`getFastPhase`); "N meals this window"
+- [x] Drink on meals: optional "What did you drink?" text and its own photo; shown in Home rows and Diet cards; in backups as `photos/<id>-drink.jpg`
 
 ## v2
 - [ ] Weight entry + 7-day rolling average
@@ -53,6 +55,8 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Restore and fasts: invalid fast records are skipped; a backup's active fast is skipped when one is running locally; with none running, a backup's active fast older than 48 h is imported as ended at the backup's export time; all reported in the summary
 - Water: record `{ id, takenAt, ml (integer 1-5000) }` in a new `water` store (DB version 2, the first version bump); quick-add saves at once with Undo; bottle sizes (1-8, 50-5000 ml) and the daily goal (0 = none) are settings and in the backup allowlist; water isn't shown entry by entry on Home, and Diet shows one collapsible row per day
 - Home dashboard: fixed widget order (Fast, Water + Meals side by side, Workouts), no customisation; weeks run Monday to Sunday on the local calendar
+- Eating window: derived, never stored; opens when the most recent fast ends and lasts 24 h minus that fast's target (16:8 -> 8 h; a target of 24 h or more has no window); "Window closed" shows for 24 h after it ends, then "Not fasting"
+- Drink: a meal field (`drink`, max 120 characters, plus `drinkPhotoBlob`/`drinkThumbBlob`), not a separate entry type, and not counted as water; a meal can be just a drink
 - Versioning: one `APP_VERSION` (`YYYY.MM.DD-N`) in `js/version.js`, shared by the page and the service worker; updates wait for a tap instead of auto-activating
 
 ## Open questions

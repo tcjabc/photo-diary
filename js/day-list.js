@@ -215,7 +215,16 @@ export function initDayList({
     }
 
     const shown = showKind ? entry : { ...entry, kind: '' };
-    card.append(entryText({ ...shown, meta }));
+    // Drink line "🥤 text": just "🥤 Drink" when the drink is already the
+    // title or there is only a drink photo; its own small thumb only when
+    // the card image is the meal photo.
+    const d = entry.drink;
+    const drinkThumb = d?.thumbBlob && !entry.photoIsDrink ? d.thumbBlob : null;
+    const drink = d ? { text: d.isTitle ? '' : d.text, thumb: Boolean(drinkThumb) } : null;
+    const text = entryText({ ...shown, meta, drink });
+    const thumbImg = text.querySelector('.entry-drink-thumb');
+    if (thumbImg) thumbs.observe(thumbImg, drinkThumb);
+    card.append(text);
     card.setAttribute('aria-label', entryLabel(shown, { meta }));
     return card;
   }

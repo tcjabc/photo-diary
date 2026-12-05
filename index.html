@@ -299,6 +299,26 @@
       <button type="button" class="link-button" id="meal-photo-remove" hidden>Remove photo</button>
     </div>
 
+    <!-- Drink (optional): text plus its own photo. One file input without
+         `capture`, so iOS offers both the camera and the library. -->
+    <div class="drink-block">
+      <div class="field">
+        <label class="field-label" for="meal-drink">What did you drink?</label>
+        <input class="input" type="text" id="meal-drink" name="drink" maxlength="120" placeholder="e.g. Sparkling water (optional)" autocomplete="off" autocapitalize="sentences" enterkeyhint="done">
+      </div>
+      <div class="drink-photo">
+        <img class="drink-thumb" id="meal-drink-preview" alt="Drink photo" hidden>
+        <p class="field-hint" id="meal-drink-status" role="status" hidden>Processing photo…</p>
+        <div class="button-row drink-photo-actions">
+          <label class="button">
+            <span id="meal-drink-pick-text">Add drink photo</span>
+            <input type="file" accept="image/*" class="visually-hidden" id="meal-drink-photo">
+          </label>
+          <button type="button" id="meal-drink-remove" hidden>Remove</button>
+        </div>
+      </div>
+    </div>
+
     <fieldset class="field">
       <legend class="field-label">Meal</legend>
       <div class="segmented" id="meal-slot"></div>

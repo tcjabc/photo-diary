@@ -8,9 +8,14 @@
 //   feeling  - { emoji, word } (js/feelings.js), shown last as an
 //              "emoji word" chip (optional)
 //   details  - one truncated muted line (optional)
+//   drink    - { text, thumb } (optional): a "🥤 text" line; thumb adds an
+//              empty <img class="entry-drink-thumb"> for the caller to fill
+//              (lazily, see js/day-list.js)
 // Plain DOM, no data access; callers decide what goes in each part.
+export const DRINK_EMOJI = '🥤';
+
 export function entryText({
-  title, kind = '', meta = '', chip = null, chips = null, feeling = null, details = '',
+  title, kind = '', meta = '', chip = null, chips = null, feeling = null, details = '', drink = null,
 }) {
   const labels = (chips ?? [chip]).filter(Boolean);
   const root = document.createElement('span');
@@ -45,6 +50,26 @@ export function entryText({
     root.append(metaRow);
   }
 
+  if (drink) {
+    const drinkEl = document.createElement('span');
+    drinkEl.className = 'entry-drink';
+    const cup = document.createElement('span');
+    cup.setAttribute('aria-hidden', 'true');
+    cup.textContent = DRINK_EMOJI;
+    const text = document.createElement('span');
+    text.className = 'entry-drink-text';
+    text.textContent = drink.text || 'Drink';
+    drinkEl.append(cup, text);
+    if (drink.thumb) {
+      const img = document.createElement('img');
+      img.className = 'entry-drink-thumb';
+      img.alt = '';
+      img.decoding = 'async';
+      drinkEl.append(img);
+    }
+    root.append(drinkEl);
+  }
+
   if (details) {
     const detailsEl = document.createElement('span');
     detailsEl.className = 'entry-details';
@@ -68,8 +93,10 @@ export function feelingChip(feeling) {
 // Spoken summary of a card for its aria-label: "Edit <title>, <kind>,
 // <meta> · <time> · <chips> · <feeling word>" (words, no emoji).
 export function entryLabel(entry, { meta = entry.meta, time = '' } = {}) {
-  const parts = joinMeta(entry.kind, meta, time, ...(entry.chips ?? []), entry.feeling?.word);
-  return `Edit ${entry.title}${parts ? `, ${parts}` : ''}${entry.thumbBlob ? ', with photo' : ''}`;
+  const drink = entry.drink && !entry.drink.isTitle && entry.drink.text ? `drink ${entry.drink.text}` : '';
+  const parts = joinMeta(entry.kind, meta, time, ...(entry.chips ?? []), entry.feeling?.word, drink);
+  const photos = [entry.thumbBlob && !entry.photoIsDrink && 'photo', entry.drink?.thumbBlob && 'drink photo'].filter(Boolean);
+  return `Edit ${entry.title}${parts ? `, ${parts}` : ''}${photos.length ? `, with ${photos.join(' and ')}` : ''}`;
 }
 
 // "Lunch · 12:40" from parts, skipping empty ones.

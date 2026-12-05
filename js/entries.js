@@ -17,6 +17,11 @@
 //   feeling      - { emoji, word } from js/feelings.js, or null; cards
 //                  show it as an "emoji word" chip, Home as the emoji
 //   details      - one truncated line
+//   thumbBlob    - the card image: a meal's photo thumb, or its drink
+//                  photo when there is no meal photo (photoIsDrink)
+//   drink        - meals: { text, thumbBlob, isTitle } or null; cards show
+//                  a "🥤 text" line (plus a small drink thumb when the card
+//                  image is the meal photo), Home a "Drink" fact
 // Home's expanded row:
 //   label        - slot or type label ("Lunch", "Workout", "Fast")
 //   facts        - [{ term, value }] lines (duration, fast times…)
@@ -56,7 +61,9 @@ const SOURCES = [
     async list(startMs, endMs) {
       const meals = await listMealsInRange(startMs, endMs);
       return meals.map((m) => {
-        const { title, slot, details } = describeMeal(m);
+        const { title, slot, details, drink, drinkIsTitle } = describeMeal(m);
+        const mealThumb = m.thumbBlob ?? m.photoBlob ?? null;
+        const drinkThumb = m.drinkThumbBlob ?? m.drinkPhotoBlob ?? null;
         return {
           type: 'meal',
           id: m.id,
@@ -68,7 +75,9 @@ const SOURCES = [
           chips: [],
           feeling: feelingStep('meal', m.feeling),
           details,
-          thumbBlob: m.thumbBlob ?? m.photoBlob ?? null,
+          thumbBlob: mealThumb ?? drinkThumb,
+          photoIsDrink: !mealThumb && Boolean(drinkThumb),
+          drink: drink || drinkThumb ? { text: drink, thumbBlob: drinkThumb, isTitle: drinkIsTitle } : null,
           label: slotLabel(m.slot),
           facts: [],
           note: details,

@@ -73,10 +73,13 @@ function renderLastBackup() {
 
 async function renderCounts() {
   try {
-    const [entries, photos] = await Promise.all([
+    // Photos = meal photos plus drink photos.
+    const [entries, mealPhotos, drinkPhotos] = await Promise.all([
       countEntries(),
       countMatching(STORES.meals, (m) => Boolean(m.photoBlob)),
+      countMatching(STORES.meals, (m) => Boolean(m.drinkPhotoBlob)),
     ]);
+    const photos = mealPhotos + drinkPhotos;
     els.counts.textContent = `${plural(entries, ['entry', 'entries'])} · ${plural(photos, ['photo', 'photos'])}`;
   } catch (err) {
     console.warn('Could not count entries:', err);

@@ -12,12 +12,14 @@
 //   <button aria-expanded aria-controls>; tapping it toggles its panel.
 //   Several rows can be open.
 // - The panel shows the slot/type label, the facts (duration, fast times…),
-//   the feeling as "emoji word", the full details, the photo for photo
-//   meals and an Edit button that opens the entry's edit sheet.
+//   the feeling as "emoji word", a "Drink" line (text and a small thumbnail)
+//   for meals with a drink, the full details, the photo for photo meals and
+//   an Edit button that opens the entry's edit sheet. A meal without a
+//   title shows its drink as the row title.
 // - Expanded rows are remembered only in memory while Home is showing (so
 //   a row stays open after editing it) and forgotten when Home is left.
-// - Photos: a blob URL is created when a row expands and revoked when it
-//   collapses, on every re-render and when Home is left.
+// - Photos (meal and drink): blob URLs are created when a row expands and
+//   revoked when it collapses, on every re-render and when Home is left.
 // - Re-renders on entering Home, on any entry change event, when the app
 //   comes back to the foreground and when the date rolls over (DAY_CHANGED).
 import { listEntries, openEntry, ENTRY_CHANGE_EVENTS, TIMELINE_TYPES } from './entries.js';
@@ -30,12 +32,18 @@ let active = false;
 let renderToken = 0;
 const entriesByKey = new Map(); // "type:id" -> entry
 const expanded = new Set();     // keys of open rows (in memory only)
-const photoUrls = new Map();    // key -> blob URL of an open row's photo
+const photoUrls = new Map();    // key -> blob URLs of an open row's photos
 
 function revokePhoto(key) {
-  const url = photoUrls.get(key);
-  if (url) URL.revokeObjectURL(url);
+  for (const url of photoUrls.get(key) ?? []) URL.revokeObjectURL(url);
   photoUrls.delete(key);
+}
+
+function photoUrl(key, blob) {
+  const url = URL.createObjectURL(blob);
+  if (!photoUrls.has(key)) photoUrls.set(key, []);
+  photoUrls.get(key).push(url);
+  return url;
 }
 
 function teardown() {
@@ -114,7 +122,8 @@ function timelineItem(entry) {
   row.setAttribute('aria-controls', panelId);
   // Words only (no emoji): "09:03, Chicken curry, Lunch, Satisfied".
   const label = entry.label === entry.title ? '' : entry.label;
-  row.setAttribute('aria-label', [time, entry.title, label, entry.feeling?.word].filter(Boolean).join(', '));
+  const drink = entry.drink && !entry.drink.isTitle && entry.drink.text ? `drink ${entry.drink.text}` : '';
+  row.setAttribute('aria-label', [time, entry.title, label, entry.feeling?.word, drink].filter(Boolean).join(', '));
 
   const dot = span('timeline-dot');
   dot.setAttribute('aria-hidden', 'true');
@@ -160,6 +169,7 @@ function panelContent(entry, key) {
 
   const facts = [...entry.facts];
   if (entry.feeling) facts.push({ term: 'Feeling', feeling: entry.feeling });
+  if (entry.drink) facts.push({ term: 'Drink', drink: entry.drink });
   if (facts.length) {
     const dl = document.createElement('dl');
     dl.className = 'entry-facts';
@@ -172,6 +182,17 @@ function panelContent(entry, key) {
         const emoji = span('', `${fact.feeling.emoji} `);
         emoji.setAttribute('aria-hidden', 'true');
         dd.append(emoji, fact.feeling.word);
+      } else if (fact.drink) {
+        dd.className = 'entry-fact-drink';
+        if (fact.drink.text) dd.append(span('', fact.drink.text));
+        if (fact.drink.thumbBlob) {
+          const img = document.createElement('img');
+          img.className = 'timeline-drink-photo';
+          img.alt = fact.drink.text ? `Photo of ${fact.drink.text}` : 'Drink photo';
+          img.decoding = 'async';
+          img.src = photoUrl(key, fact.drink.thumbBlob);
+          dd.append(img);
+        }
       } else {
         dd.textContent = fact.value;
       }
@@ -188,14 +209,13 @@ function panelContent(entry, key) {
     parts.push(note);
   }
 
-  if (entry.thumbBlob) {
+  // The meal photo (a drink-only photo is already in the Drink line).
+  if (entry.thumbBlob && !entry.photoIsDrink) {
     const img = document.createElement('img');
     img.className = 'timeline-photo';
     img.alt = `Photo of ${entry.title}`;
     img.decoding = 'async';
-    const url = URL.createObjectURL(entry.thumbBlob);
-    photoUrls.set(key, url);
-    img.src = url;
+    img.src = photoUrl(key, entry.thumbBlob);
     parts.push(img);
   }
 

@@ -28,8 +28,14 @@
 // js/water.js) are skipped and counted in the summary; the rest merge by
 // id like meals. Backups from before water existed have no stores.water,
 // which is the same as an empty list.
+//
+// Drinks on meals (optional, so older backups simply have none): a drink
+// text that isn't a string is dropped and one over DRINK_MAX characters is
+// cut to it; a drink photo/thumb file missing from the zip is skipped (the
+// meal still imports). Each adds a summary note. A damaged drink image is
+// treated like any damaged image (the backup is refused).
 import { STORES, getAllKeys, addMany } from './db.js';
-import { notifyMealsChanged } from './meals.js';
+import { notifyMealsChanged, normalizeDrink, DRINK_MAX } from './meals.js';
 import {
   isValidFastRecord, isCompleted, getActiveFast, importFasts, notifyFastsChanged, protocolLabel,
 } from './fasts.js';
@@ -136,10 +142,38 @@ function isRecord(value) {
 }
 
 // Paths a meal points at, each [field, path].
+const IMAGE_FIELDS = Object.freeze([
+  ['photo', 'photoBlob'],
+  ['thumb', 'thumbBlob'],
+  ['drinkPhoto', 'drinkPhotoBlob'],
+  ['drinkThumb', 'drinkThumbBlob'],
+]);
+
 function mealFiles(meal) {
-  const out = [];
-  if (meal.photo !== undefined) out.push(['photo', meal.photo]);
-  if (meal.thumb !== undefined) out.push(['thumb', meal.thumb]);
+  return IMAGE_FIELDS.filter(([field]) => meal[field] !== undefined).map(([field]) => [field, meal[field]]);
+}
+
+// Drink rules (see top): fixes the meal in place, returns what was changed.
+function checkDrink(meal, entries) {
+  const out = { dropped: 0, cut: 0, missing: 0 };
+  if (meal.drink !== undefined) {
+    if (typeof meal.drink !== 'string') {
+      delete meal.drink;
+      out.dropped = 1;
+    } else {
+      if (meal.drink.trim().length > DRINK_MAX) out.cut = 1;
+      const drink = normalizeDrink(meal.drink);
+      if (drink) meal.drink = drink;
+      else delete meal.drink;
+    }
+  }
+  for (const field of ['drinkPhoto', 'drinkThumb']) {
+    if (meal[field] === undefined) continue;
+    if (typeof meal[field] !== 'string' || !entries.has(meal[field])) {
+      delete meal[field];
+      out.missing += 1;
+    }
+  }
   return out;
 }
 
@@ -259,10 +293,14 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
     records[name] = list.filter((r) => !seen.has(r.id) && seen.add(r.id));
   }
 
-  // Meals: a timestamp, and every referenced image present in the zip.
+  // Meals: a timestamp, and every referenced image present in the zip
+  // (drink images: skipped when missing, see checkDrink).
   let imageCount = 0;
+  const drinkFixes = { dropped: 0, cut: 0, missing: 0 };
   for (const meal of records[STORES.meals]) {
     if (!Number.isFinite(meal.takenAt)) throw new BackupError(DAMAGED);
+    const fixed = checkDrink(meal, entries);
+    for (const key of Object.keys(drinkFixes)) drinkFixes[key] += fixed[key];
     for (const [, path] of mealFiles(meal)) {
       if (typeof path !== 'string' || !entries.has(path)) {
         throw new BackupError("This backup is incomplete: some photos are missing from it. Try another copy.");
@@ -301,6 +339,15 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
   for (const [name, rule] of Object.entries(SKIP_INVALID)) {
     if (invalid[name]) notes.push(rule.note(invalid[name]));
   }
+  if (drinkFixes.cut) {
+    notes.push(`${plural(drinkFixes.cut, 'drink is', 'drinks are')} longer than ${DRINK_MAX} characters and will be shortened.`);
+  }
+  if (drinkFixes.dropped) {
+    notes.push(`${plural(drinkFixes.dropped, 'drink has', 'drinks have')} an unreadable value and will be left out (the ${drinkFixes.dropped === 1 ? 'meal is' : 'meals are'} still imported).`);
+  }
+  if (drinkFixes.missing) {
+    notes.push(`${plural(drinkFixes.missing, 'drink image is', 'drink images are')} missing from the backup and will be skipped (the ${drinkFixes.missing === 1 ? 'meal is' : 'meals are'} still imported).`);
+  }
 
   return {
     bytes,
@@ -308,7 +355,8 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
     notes,
     exportedAtMs,
     appVersion: typeof data.appVersion === 'string' ? data.appVersion : null,
-    photos: meals.filter((m) => m.photo !== undefined).length,
+    // Meal photos plus drink photos.
+    photos: meals.filter((m) => m.photo !== undefined).length + meals.filter((m) => m.drinkPhoto !== undefined).length,
     images: imageCount,
     stores: perStore,
   };
@@ -316,9 +364,12 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
 
 // Meal record as stored: paths replaced by Blobs.
 function mealForImport(meal, files) {
-  const { photo, thumb, ...record } = meal;
-  if (photo !== undefined) record.photoBlob = new Blob([files[photo]], { type: 'image/jpeg' });
-  if (thumb !== undefined) record.thumbBlob = new Blob([files[thumb]], { type: 'image/jpeg' });
+  const record = { ...meal };
+  for (const [field, blob] of IMAGE_FIELDS) {
+    const path = record[field];
+    delete record[field];
+    if (path !== undefined) record[blob] = new Blob([files[path]], { type: 'image/jpeg' });
+  }
   return record;
 }
 
