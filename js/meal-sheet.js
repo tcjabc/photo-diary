@@ -1,5 +1,5 @@
 // Add/edit meal sheet (<dialog id="meal-sheet">), shared by every view.
-// Open it with openNewMeal() (FAB) or openMealForEdit(id) (Diary, Home).
+// Open it with openNewMeal() (FAB) or openMealForEdit(id) (Diet, Home).
 // Saving/deleting goes through meals.js, which dispatches MEALS_CHANGED so
 // the visible view refreshes itself; this module never touches the lists.
 //

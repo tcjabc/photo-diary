@@ -1,8 +1,16 @@
-// Floating "+" button with a quick-log menu (Home and Diary; hidden on
-// Settings). Menu items: Log meal (the meal sheet), Log workout (the
-// workout sheet) and Start fast / End fast (the fast sheet).
-// Labels that depend on state (LABELS) are refreshed every time the menu
-// opens: first from the cached active fast, then from IndexedDB.
+// Floating "+" button with a quick-log menu (Home, Diet and Workouts;
+// hidden on Settings). The same menu everywhere, rendered from MENU_ITEMS:
+// Log meal (the meal sheet), Log workout (the workout sheet) and
+// Start fast / End fast (the fast sheet).
+//
+// Adding an item is one more object in MENU_ITEMS:
+//   action    - unique id (data-action)
+//   label     - the text
+//   run       - called when chosen (omit with soon: true)
+//   liveLabel - optional { now(): label from cached state,
+//                          load(): Promise<label> }, refreshed every time
+//               the menu opens
+//   soon      - shown disabled with a "Soon" badge (not built yet)
 //
 // Closes on: choosing an item, a tap outside, Escape (focus returns to the
 // FAB), or leaving to a view without the FAB.
@@ -11,23 +19,23 @@ import { openFastAction } from './fast-sheet.js';
 import { openNewWorkout } from './workout-sheet.js';
 import { peekActiveFast, getActiveFast } from './fasts.js';
 
-const VIEWS_WITH_FAB = new Set(['home', 'diary']);
-
-const ACTIONS = {
-  'log-meal': openNewMeal,
-  'log-workout': openNewWorkout,
-  fast: openFastAction,
-};
+const VIEWS_WITH_FAB = new Set(['home', 'diet', 'workouts']);
 
 const fastLabel = (active) => (active ? 'End fast' : 'Start fast');
 
-// data-action -> { now(): label from cached state, load(): Promise<label> }
-const LABELS = {
-  fast: {
-    now: () => fastLabel(peekActiveFast()),
-    load: () => getActiveFast().then(fastLabel),
+const MENU_ITEMS = [
+  { action: 'log-meal', label: 'Log meal', run: openNewMeal },
+  { action: 'log-workout', label: 'Log workout', run: openNewWorkout },
+  {
+    action: 'fast',
+    label: 'Start fast',
+    run: openFastAction,
+    liveLabel: {
+      now: () => fastLabel(peekActiveFast()),
+      load: () => getActiveFast().then(fastLabel),
+    },
   },
-};
+];
 
 let els = null;
 
@@ -43,13 +51,39 @@ function allItems() {
   return [...els.menu.querySelectorAll('[role="menuitem"]')];
 }
 
+function renderMenu() {
+  els.menu.replaceChildren(...MENU_ITEMS.map((def) => {
+    const li = document.createElement('li');
+    li.setAttribute('role', 'none');
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'fab-menu-item';
+    item.setAttribute('role', 'menuitem');
+    item.dataset.action = def.action;
+    const label = document.createElement('span');
+    label.className = 'fab-menu-label';
+    label.textContent = def.label;
+    item.append(label);
+    if (def.soon) {
+      item.setAttribute('aria-disabled', 'true');
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = 'Soon';
+      item.append(badge);
+    }
+    li.append(item);
+    return li;
+  }));
+}
+
 function refreshLabels() {
-  for (const [action, label] of Object.entries(LABELS)) {
-    const item = els.menu.querySelector(`[data-action="${action}"]`);
-    if (!item) continue;
-    item.textContent = label.now();
-    label.load().then((text) => {
-      item.textContent = text;
+  for (const def of MENU_ITEMS) {
+    if (!def.liveLabel) continue;
+    const label = els.menu.querySelector(`[data-action="${def.action}"] .fab-menu-label`);
+    if (!label) continue;
+    label.textContent = def.liveLabel.now();
+    def.liveLabel.load().then((text) => {
+      label.textContent = text;
     }).catch(() => {});
   }
 }
@@ -99,7 +133,7 @@ function onMenuClick(event) {
   const item = event.target.closest('[role="menuitem"]');
   if (!item || item.getAttribute('aria-disabled') === 'true') return;
   closeMenu();
-  ACTIONS[item.dataset.action]?.();
+  MENU_ITEMS.find((def) => def.action === item.dataset.action)?.run?.();
 }
 
 export function initFab() {
@@ -110,6 +144,7 @@ export function initFab() {
   };
   if (!els.fab) return;
 
+  renderMenu();
   els.fab.addEventListener('click', () => (isOpen() ? closeMenu() : openMenu()));
   els.menu.addEventListener('click', onMenuClick);
 

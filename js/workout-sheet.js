@@ -1,5 +1,5 @@
 // Add/edit workout sheet (<dialog id="workout-sheet">). Open it with
-// openNewWorkout() (FAB) or openWorkoutForEdit(id) (Home, Diary). Saving
+// openNewWorkout() (FAB) or openWorkoutForEdit(id) (Home, Workouts). Saving
 // and deleting go through js/workouts.js, which dispatches
 // WORKOUTS_CHANGED; this module never touches the lists.
 //

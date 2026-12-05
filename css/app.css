@@ -65,7 +65,7 @@ a {
   padding-top: calc(var(--space-4) + env(safe-area-inset-top));
   padding-right: calc(var(--space-4) + env(safe-area-inset-right));
   /* Room for the tab bar and the FAB above it, so the last item can scroll clear. */
-  padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + var(--fab-size) + var(--space-8));
+  padding-bottom: calc(var(--scroll-end-clearance) + env(safe-area-inset-bottom));
   padding-left: calc(var(--space-4) + env(safe-area-inset-left));
 }
 
@@ -485,9 +485,8 @@ textarea.input {
   border-radius: var(--radius);
   background: var(--bg);
   color: var(--text-muted);
-  font-size: var(--text-md);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-bold);
+  font-size: var(--text-emoji);
+  line-height: var(--leading-none);
 }
 
 .rating-step[aria-checked="true"] {
@@ -617,7 +616,7 @@ textarea.input {
   margin-top: var(--space-3);
 }
 
-/* --- Diary: day groups, photo grid, text rows ------------------------------------ */
+/* --- Diet / Workouts (js/day-list.js): day groups, photo grid, text rows ---------- */
 
 .day-group + .day-group {
   margin-top: var(--space-6);
@@ -667,7 +666,7 @@ textarea.input {
   background: var(--bg-elevated);
 }
 
-/* --- Entry card text (Diary and Home, js/entry-text.js) ----------------------------- */
+/* --- Entry card text (Diet and Workouts, js/entry-text.js) -------------------------- */
 
 .entry-text {
   display: flex;
@@ -848,23 +847,13 @@ textarea.input {
   white-space: nowrap;
 }
 
-.view-link {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--tap-target);
-  margin-top: var(--space-6);
-  font-weight: var(--weight-bold);
-  text-decoration: none;
-}
-
-/* --- Timeline: time | dot on a vertical line | card ------------------------------ */
+/* --- Timeline (js/home.js): time | dot on a vertical line | row ------------------ */
 
 .timeline {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -881,15 +870,35 @@ textarea.input {
   background: var(--border);
 }
 
-.timeline-item {
-  position: relative;
+.timeline-item,
+.timeline-row {
   display: grid;
   grid-template-columns: var(--timeline-time-width) var(--timeline-rail) minmax(0, 1fr);
-  align-items: start;
 }
 
+.timeline-item {
+  position: relative;
+}
+
+/* The whole row is the toggle button: reset the base button look. */
+.timeline-row {
+  grid-column: 1 / -1;
+  align-items: start;
+  width: 100%;
+  min-height: var(--tap-target);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-weight: normal;
+  text-align: left;
+}
+
+/* Time and dot sit centred on the first line (a tap-target-tall row), also
+   when an open row's title wraps. */
 .timeline-time {
-  padding-top: var(--space-3);
+  margin-top: calc((var(--tap-target) - var(--text-sm) * var(--leading-normal)) / 2);
   padding-right: var(--space-2);
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -899,39 +908,121 @@ textarea.input {
 
 .timeline-dot {
   justify-self: center;
+  margin-top: calc((var(--tap-target) - var(--timeline-dot)) / 2 - var(--timeline-line));
   width: var(--timeline-dot);
   height: var(--timeline-dot);
-  margin-top: calc(var(--space-3) + (var(--text-sm) * var(--leading-normal) - var(--timeline-dot)) / 2);
   border: var(--timeline-line) solid var(--bg);
   border-radius: var(--radius-pill);
   background: var(--accent);
   box-sizing: content-box;
 }
 
-/* Cards are buttons (tap to edit): reset the base button look. */
-.timeline-card {
+/* Card look around the title and the feeling column. */
+.timeline-body {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  width: 100%;
+  gap: var(--space-2);
   min-width: 0;
   min-height: var(--tap-target);
-  padding: var(--space-2) var(--space-3);
+  padding: 0 var(--space-2) 0 var(--space-3);
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-elevated);
-  color: var(--text);
-  font-weight: normal;
-  text-align: left;
 }
 
-.timeline-thumb {
+.timeline-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-bold);
+}
+
+/* Fixed width even when empty, so the emojis line up down the list. */
+.timeline-feeling {
   flex: none;
-  width: var(--thumb-sm);
-  height: var(--thumb-sm);
+  width: var(--feeling-col);
+  font-size: var(--text-emoji);
+  line-height: var(--leading-none);
+  text-align: center;
+}
+
+/* Open rows show the whole title. */
+.timeline-item.is-expanded .timeline-title {
+  padding: var(--space-2) 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.timeline-item.is-expanded .timeline-body {
+  border-bottom-color: transparent;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.timeline-panel {
+  grid-column: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  border: var(--border-width) solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--bg-elevated);
+}
+
+.entry-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.entry-facts > div {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.entry-facts dt {
+  flex: none;
+  width: var(--facts-term-width);
+  color: var(--text-muted);
+}
+
+.entry-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry-note {
+  width: 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.timeline-photo {
+  display: block;
+  width: var(--timeline-photo);
+  max-width: 100%;
+  aspect-ratio: 1;
   object-fit: cover;
   border-radius: var(--radius);
   background: var(--bg);
+}
+
+.timeline-edit {
+  min-width: var(--tap-target);
 }
 
 /* --- FAB + quick-log menu ---------------------------------------------------------- */

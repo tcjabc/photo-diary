@@ -28,11 +28,13 @@ export function dayRange(key) {
   return [new Date(y, m - 1, d).getTime(), new Date(y, m - 1, d + 1).getTime()];
 }
 
-// Time of day in the device's locale and 12/24 h preference.
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-
+// Time of day as 24-hour "HH:MM" ("09:03"), the one time format used
+// everywhere in the app (timelines, lists, fast card, sentences).
+// Hand-rolled so it is the same on every device and locale, and so the
+// Home timeline's time column lines up (with tabular numerals).
 export function formatTime(ms) {
-  return timeFormat.format(ms);
+  const d = new Date(ms);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
 const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -82,13 +84,10 @@ export function formatHMS(ms, { ceil = false } = {}) {
   return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-// Date and time in the device's locale, e.g. "Fri 4 Dec 2026, 19:40".
-const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
-  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
-});
-
+// Date and time, e.g. "Fri 4 Dec 2026, 19:40" (date in the device's
+// locale, time as formatTime).
 export function formatDateTime(ms) {
-  return dateTimeFormat.format(ms);
+  return `${dayFormatWithYear.format(ms)}, ${formatTime(ms)}`;
 }
 
 // "just now", "5 minutes ago", "3 hours ago", "yesterday", "9 days ago".
@@ -143,8 +142,13 @@ export function formatWhen(ms, now = Date.now()) {
   return `${dayFormat.format(ms)} at ${time}`;
 }
 
+// "Thu 20:00" (short weekday + time).
+export function formatDayTime(ms) {
+  return `${weekdayFormat.format(ms)} ${formatTime(ms)}`;
+}
+
 // "08:00 – 12:16" on one day, "Thu 20:00 – Fri 12:16" across days.
 export function formatTimeRange(startMs, endMs) {
   if (dateKey(startMs) === dateKey(endMs)) return `${formatTime(startMs)} – ${formatTime(endMs)}`;
-  return `${weekdayFormat.format(startMs)} ${formatTime(startMs)} – ${weekdayFormat.format(endMs)} ${formatTime(endMs)}`;
+  return `${formatDayTime(startMs)} – ${formatDayTime(endMs)}`;
 }

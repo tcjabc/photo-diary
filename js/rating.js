@@ -1,12 +1,14 @@
 // Reusable step rating: N tappable steps in a row, optional, value 1..N or
-// null. Used for the meal "How did you feel?" (FEELING_LABELS in meals.js);
-// a workout effort rating can mount the same control with its own labels.
+// null. Used for the meal "How did you feel?" (FEELING_LABELS) and the
+// workout one (EFFORT_LABELS), both from js/feelings.js: steps are
+// { emoji, word }.
 //
+// - Each step shows its emoji; its accessible name is the word.
 // - Accessible as a radio group (role="radiogroup", roving tabindex, arrow
 //   keys / Home / End move and select).
 // - Tapping the selected step clears the rating.
-// - Under the row: the two end labels, and the selected step's label (or
-//   `emptyText` when nothing is selected).
+// - Under the row: the two end words, and the selected step as
+//   "emoji word" (or `emptyText` when nothing is selected).
 //
 // mountRating(container, { labels, labelledBy, emptyText, onChange })
 // returns { value } (get/set; setting does not call onChange).
@@ -24,14 +26,14 @@ export function mountRating(container, { labels, labelledBy, emptyText = 'Option
   if (labelledBy) steps.setAttribute('aria-labelledby', labelledBy);
   steps.setAttribute('aria-describedby', valueId);
 
-  const buttons = labels.map((label, i) => {
+  const buttons = labels.map((step, i) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'rating-step';
     btn.setAttribute('role', 'radio');
-    btn.setAttribute('aria-label', `${i + 1}, ${label}`);
+    btn.setAttribute('aria-label', step.word);
     btn.dataset.value = String(i + 1);
-    btn.textContent = String(i + 1);
+    btn.textContent = step.emoji;
     steps.append(btn);
     return btn;
   });
@@ -40,9 +42,9 @@ export function mountRating(container, { labels, labelledBy, emptyText = 'Option
   ends.className = 'rating-ends';
   ends.setAttribute('aria-hidden', 'true');
   const first = document.createElement('span');
-  first.textContent = labels[0];
+  first.textContent = labels[0].word;
   const last = document.createElement('span');
-  last.textContent = labels[labels.length - 1];
+  last.textContent = labels[labels.length - 1].word;
   ends.append(first, last);
 
   const output = document.createElement('p');
@@ -63,7 +65,15 @@ export function mountRating(container, { labels, labelledBy, emptyText = 'Option
     // Roving tabindex: the selected step (or the first) is the tab stop.
     const tabStop = value ? buttons[value - 1] : buttons[0];
     for (const btn of buttons) btn.tabIndex = btn === tabStop ? 0 : -1;
-    output.textContent = value ? labels[value - 1] : emptyText;
+    // "emoji word"; the emoji is hidden from screen readers (the word says it).
+    if (value) {
+      const emoji = document.createElement('span');
+      emoji.setAttribute('aria-hidden', 'true');
+      emoji.textContent = `${labels[value - 1].emoji} `;
+      output.replaceChildren(emoji, labels[value - 1].word);
+    } else {
+      output.textContent = emptyText;
+    }
     output.classList.toggle('is-empty', !value);
   }
 

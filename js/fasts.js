@@ -102,7 +102,7 @@ export function fastProgress(fast, now = Date.now()) {
   };
 }
 
-// Card text for an ended fast (Home timeline and Diary).
+// Card text for an ended fast (Home timeline and Diet).
 export function describeFast(fast) {
   return {
     title: `Fasted ${formatDuration(fast.endedAt - fast.startedAt)}`,

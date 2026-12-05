@@ -83,26 +83,32 @@
   --sheet-max-height: 92dvh;
   --preview-max-height: 45dvh;
 
-  /* Diary */
+  /* Diet / Workouts day lists */
   --grid-gap: var(--space-3);
   --title-lines: 2;              /* entry title lines on cards */
   --details-lines: 1;            /* entry details lines on cards */
 
   /* Step rating (meal feeling, workout effort) */
   --rating-step-size: var(--tap-target);
+  --text-emoji: var(--text-lg);  /* feeling emoji on rating steps and Home rows */
 
   /* FAB + quick-log menu */
   --fab-size: 3.5rem;
   --menu-min-width: 13rem;
   --fab-open-rotate: 45deg;      /* "+" turns into "x" while the menu is open */
   --shadow-floating: 0 6px 20px rgb(0 0 0 / 0.35);
+  /* Space below the last item of a view, so it scrolls fully clear of the
+     tab bar and the FAB (the safe-area inset is added in app.css). */
+  --scroll-end-clearance: calc(var(--tabbar-height) + var(--fab-size) + var(--space-8));
 
   /* Home timeline */
-  --timeline-time-width: 4.5rem; /* fits "12:45 PM" at --text-sm */
+  --timeline-time-width: 3.5rem; /* fits "23:59" at --text-sm */
   --timeline-rail: 1.5rem;
   --timeline-dot: 0.75rem;
   --timeline-line: 2px;
-  --thumb-sm: 3.5rem;
+  --feeling-col: 1.75rem;        /* fixed emoji column, so emojis line up */
+  --timeline-photo: 9rem;        /* photo in an expanded row */
+  --facts-term-width: 5.5rem;    /* "Duration", "Protocol" in expanded rows */
 
   /* Elevation / layering */
   --z-tabbar: 10;

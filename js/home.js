@@ -1,26 +1,40 @@
 // Home ("My day"): Today and Yesterday timelines (the Fast card above them
-// is js/fast-card.js),
-// and a link to the full Diary.
+// is js/fast-card.js).
 //
 // - Timelines are built from js/entries.js (all entry sources merged), so
 //   new entry types appear here without changes to this file.
-// - Thumbnails use the shared lazy loader: blob URLs only near the
-//   viewport, all revoked on re-render and when Home is left.
+// - Each row is collapsed to one line: time (HH:MM), the dot on the rail,
+//   the title (one line, ellipsis) and a fixed-width feeling-emoji column
+//   (kept empty when there is no feeling, so emojis line up). The row is a
+//   <button aria-expanded aria-controls>; tapping it toggles its panel.
+//   Several rows can be open.
+// - The panel shows the slot/type label, the facts (duration, fast times…),
+//   the feeling as "emoji word", the full details, the photo for photo
+//   meals and an Edit button that opens the entry's edit sheet.
+// - Expanded rows are remembered only in memory while Home is showing (so
+//   a row stays open after editing it) and forgotten when Home is left.
+// - Photos: a blob URL is created when a row expands and revoked when it
+//   collapses, on every re-render and when Home is left.
 // - Re-renders on entering Home, on any entry change event, and when the
 //   app comes back to the foreground (the day may have changed).
 import { listEntries, openEntry, ENTRY_CHANGE_EVENTS } from './entries.js';
-import { createThumbLoader } from './thumbs.js';
-import { entryText, entryLabel } from './entry-text.js';
 import { dateKey, dayRange, formatTime } from './time.js';
 
 let els = null;
 let active = false;
 let renderToken = 0;
-const thumbs = createThumbLoader();
-const entriesByKey = new Map(); // "type:id" -> entry, for tap handling
+const entriesByKey = new Map(); // "type:id" -> entry
+const expanded = new Set();     // keys of open rows (in memory only)
+const photoUrls = new Map();    // key -> blob URL of an open row's photo
+
+function revokePhoto(key) {
+  const url = photoUrls.get(key);
+  if (url) URL.revokeObjectURL(url);
+  photoUrls.delete(key);
+}
 
 function teardown() {
-  thumbs.reset();
+  for (const key of [...photoUrls.keys()]) revokePhoto(key);
   entriesByKey.clear();
   els.today.replaceChildren();
   els.yesterday.replaceChildren();
@@ -57,6 +71,9 @@ async function render() {
   els.todayEmpty.hidden = today.length > 0;
   fillTimeline(els.yesterday, yesterday);
   els.yesterdaySection.hidden = yesterday.length === 0;
+
+  // Forget open rows whose entry is gone (deleted, or moved off these days).
+  for (const key of [...expanded]) if (!entriesByKey.has(key)) expanded.delete(key);
 }
 
 function fillTimeline(list, entries) {
@@ -65,40 +82,135 @@ function fillTimeline(list, entries) {
   list.append(frag);
 }
 
+function span(className, text = '') {
+  const el = document.createElement('span');
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
 function timelineItem(entry) {
   const key = `${entry.type}:${entry.id}`;
   entriesByKey.set(key, entry);
   const time = formatTime(entry.at);
+  const panelId = `timeline-panel-${entry.type}-${entry.id}`;
 
   const li = document.createElement('li');
   li.className = `timeline-item timeline-${entry.type}`;
+  li.dataset.entryKey = key;
 
-  const timeEl = document.createElement('span');
-  timeEl.className = 'timeline-time';
-  timeEl.textContent = time;
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'timeline-row';
+  row.setAttribute('aria-controls', panelId);
+  // Words only (no emoji): "09:03, Chicken curry, Lunch, Satisfied".
+  const label = entry.label === entry.title ? '' : entry.label;
+  row.setAttribute('aria-label', [time, entry.title, label, entry.feeling?.word].filter(Boolean).join(', '));
 
-  const dot = document.createElement('span');
-  dot.className = 'timeline-dot';
+  const dot = span('timeline-dot');
   dot.setAttribute('aria-hidden', 'true');
+  const body = span('timeline-body');
+  const feeling = span('timeline-feeling', entry.feeling?.emoji ?? '');
+  feeling.setAttribute('aria-hidden', 'true');
+  body.append(span('timeline-title', entry.title), feeling);
+  row.append(span('timeline-time', time), dot, body);
 
-  const card = document.createElement('button');
-  card.type = 'button';
-  card.className = 'timeline-card';
-  card.dataset.entryKey = key;
-  card.setAttribute('aria-label', entryLabel(entry, { time }));
-  card.append(entryText(entry));
+  const panel = document.createElement('div');
+  panel.className = 'timeline-panel';
+  panel.id = panelId;
+
+  li.append(row, panel);
+  setExpanded(li, expanded.has(key));
+  return li;
+}
+
+// Fills (open) or empties (closed) a row's panel.
+function setExpanded(li, open) {
+  const key = li.dataset.entryKey;
+  const entry = entriesByKey.get(key);
+  const row = li.querySelector('.timeline-row');
+  const panel = li.querySelector('.timeline-panel');
+  row.setAttribute('aria-expanded', String(open));
+  li.classList.toggle('is-expanded', open);
+  panel.hidden = !open;
+  revokePhoto(key);
+  if (open) {
+    expanded.add(key);
+    panel.replaceChildren(...panelContent(entry, key));
+  } else {
+    expanded.delete(key);
+    panel.replaceChildren();
+  }
+}
+
+function panelContent(entry, key) {
+  const parts = [];
+
+  const label = span('badge timeline-label', entry.label);
+  parts.push(label);
+
+  const facts = [...entry.facts];
+  if (entry.feeling) facts.push({ term: 'Feeling', feeling: entry.feeling });
+  if (facts.length) {
+    const dl = document.createElement('dl');
+    dl.className = 'entry-facts';
+    for (const fact of facts) {
+      const row = document.createElement('div');
+      const dt = document.createElement('dt');
+      dt.textContent = fact.term;
+      const dd = document.createElement('dd');
+      if (fact.feeling) {
+        const emoji = span('', `${fact.feeling.emoji} `);
+        emoji.setAttribute('aria-hidden', 'true');
+        dd.append(emoji, fact.feeling.word);
+      } else {
+        dd.textContent = fact.value;
+      }
+      row.append(dt, dd);
+      dl.append(row);
+    }
+    parts.push(dl);
+  }
+
+  if (entry.note) {
+    const note = document.createElement('p');
+    note.className = 'entry-note';
+    note.textContent = entry.note;
+    parts.push(note);
+  }
 
   if (entry.thumbBlob) {
     const img = document.createElement('img');
-    img.className = 'timeline-thumb';
-    img.alt = '';
+    img.className = 'timeline-photo';
+    img.alt = `Photo of ${entry.title}`;
     img.decoding = 'async';
-    card.append(img);
-    thumbs.observe(img, entry.thumbBlob);
+    const url = URL.createObjectURL(entry.thumbBlob);
+    photoUrls.set(key, url);
+    img.src = url;
+    parts.push(img);
   }
 
-  li.append(timeEl, dot, card);
-  return li;
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'compact timeline-edit';
+  edit.dataset.edit = '';
+  edit.textContent = 'Edit';
+  edit.setAttribute('aria-label', `Edit ${entry.title}`);
+  parts.push(edit);
+
+  return parts;
+}
+
+function onTimelineClick(event) {
+  const li = event.target.closest('.timeline-item');
+  if (!li) return;
+  if (event.target.closest('[data-edit]')) {
+    const entry = entriesByKey.get(li.dataset.entryKey);
+    if (entry) openEntry(entry);
+    return;
+  }
+  const row = event.target.closest('.timeline-row');
+  if (row) setExpanded(li, row.getAttribute('aria-expanded') !== 'true');
 }
 
 export function initHome() {
@@ -110,18 +222,13 @@ export function initHome() {
   };
   if (!els.today) return;
 
-  const onTap = (event) => {
-    const card = event.target.closest('.timeline-card');
-    const entry = card && entriesByKey.get(card.dataset.entryKey);
-    if (entry) openEntry(entry);
-  };
-  els.today.addEventListener('click', onTap);
-  els.yesterday.addEventListener('click', onTap);
+  els.today.addEventListener('click', onTimelineClick);
+  els.yesterday.addEventListener('click', onTimelineClick);
 
   for (const name of ENTRY_CHANGE_EVENTS) window.addEventListener(name, render);
 
   // Coming back to the app (possibly on a new day): refresh. This never
-  // touches the meal sheet, which may be open over Home.
+  // touches the sheets, which may be open over Home.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') render();
   });
@@ -134,6 +241,7 @@ export function initHome() {
     } else if (!isHome && active) {
       active = false;
       renderToken += 1;
+      expanded.clear();
       teardown();
     }
   });

@@ -277,7 +277,7 @@ export async function openEditActiveFast() {
   }
 }
 
-// Timeline / Diary tap on an ended fast.
+// Home Edit button / Diet tap on an ended fast.
 export async function openFastForEdit(id) {
   if (!els) return;
   try {

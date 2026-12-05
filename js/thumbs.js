@@ -1,4 +1,4 @@
-// Lazy thumbnail loader shared by the Diary and Home views.
+// Lazy thumbnail loader for the Diet and Workouts lists (js/day-list.js).
 //
 // Memory rule (iPhone): a blob URL is created only when an <img> scrolls
 // near the viewport, and every URL a loader created is revoked by reset().

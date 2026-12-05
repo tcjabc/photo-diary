@@ -1,8 +1,14 @@
-// App shell: tab navigation between the three views, plus boot wiring.
+// App shell: tab navigation between the four views, plus boot wiring.
 // One page, views are <section data-view> toggled by the URL hash
-// (#home, #diary, #settings) so the back button and Home Screen relaunch
-// behave predictably. Unknown or empty hashes show Home. No feature logic
+// (#home, #diet, #workouts, #settings) so the back button and Home Screen
+// relaunch behave predictably. Unknown or empty hashes show Home; the old
+// #diary is replaced by #diet (no extra history entry). No feature logic
 // lives here: feature modules export init*() and listen for 'viewchange'.
+//
+// Scrolling: the document (window) is the only scroller; the tab bar and
+// FAB are position: fixed. Changing views starts the new view at the top.
+// Tapping the tab of the view already showing scrolls it back to the top
+// (smoothly, or instantly with reduced motion).
 import { initTheme } from './theme.js';
 import { initInstallHint } from './install-hint.js';
 import { initMealSheet } from './meal-sheet.js';
@@ -10,22 +16,39 @@ import { initFastSheet } from './fast-sheet.js';
 import { initWorkoutSheet } from './workout-sheet.js';
 import { initFastCard } from './fast-card.js';
 import { initFastSettings } from './fast-settings.js';
-import { initDiary } from './diary.js';
+import { initDayList } from './day-list.js';
 import { initHome } from './home.js';
 import { initFab } from './fab.js';
 import { initUpdates } from './updates.js';
 import { initBackupUi } from './backup-ui.js';
 import { initBackupReminder } from './backup-reminder.js';
 
-const VIEWS = ['home', 'diary', 'settings'];
+const VIEWS = ['home', 'diet', 'workouts', 'settings'];
 const DEFAULT_VIEW = 'home';
+// Old hashes that now live elsewhere.
+const REDIRECTS = { diary: 'diet' };
+
+let currentView = null;
 
 function viewFromHash() {
   const name = location.hash.replace(/^#/, '');
+  if (REDIRECTS[name]) {
+    history.replaceState(history.state, '', `#${REDIRECTS[name]}`);
+    return REDIRECTS[name];
+  }
   return VIEWS.includes(name) ? name : DEFAULT_VIEW;
 }
 
+const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+
+function scrollToTop({ smooth = false } = {}) {
+  const behavior = smooth && !reducedMotion?.matches ? 'smooth' : 'auto';
+  window.scrollTo({ top: 0, left: 0, behavior });
+}
+
 function showView(name) {
+  const changed = name !== currentView;
+  currentView = name;
   for (const section of document.querySelectorAll('[data-view]')) {
     section.hidden = section.dataset.view !== name;
   }
@@ -35,9 +58,22 @@ function showView(name) {
   }
   const title = document.querySelector(`[data-view="${name}"] h1`);
   document.title = title ? `${title.textContent} · Photo Diary` : 'Photo Diary';
+  // A new view starts at the top. Before 'viewchange', so a module can
+  // still scroll somewhere else (Settings › Backup from the Home reminder).
+  if (changed) scrollToTop();
   // Lifecycle hook for feature modules (render on enter, free memory on
   // leave, FAB visibility).
   window.dispatchEvent(new CustomEvent('viewchange', { detail: { view: name } }));
+}
+
+function initTabBar() {
+  const tabbar = document.querySelector('.tabbar');
+  tabbar?.addEventListener('click', (event) => {
+    const tab = event.target.closest('[data-tab]');
+    if (!tab || tab.dataset.tab !== currentView) return; // other tabs: the hash link navigates
+    event.preventDefault();
+    scrollToTop({ smooth: true });
+  });
 }
 
 initTheme();
@@ -47,7 +83,23 @@ initFastSheet();
 initWorkoutSheet();
 // Feature modules before the first showView, so they hear the first
 // 'viewchange'.
-initDiary();
+initDayList({
+  view: 'diet',
+  types: ['meal', 'fast'],
+  listId: 'diet-list',
+  loadMoreId: 'diet-load-more',
+  emptyText: 'No meals or fasts yet. Tap + to log a meal or start a fast.',
+  errorText: "Couldn't load your meals and fasts. Try reopening the app.",
+});
+initDayList({
+  view: 'workouts',
+  types: ['workout'],
+  listId: 'workouts-list',
+  loadMoreId: 'workouts-load-more',
+  emptyText: 'No workouts yet. Tap + to log one.',
+  errorText: "Couldn't load your workouts. Try reopening the app.",
+  showKind: false, // every row is a workout
+});
 initHome();
 initFastCard();
 initFab();
@@ -55,6 +107,7 @@ initUpdates();
 initBackupUi();
 initBackupReminder();
 initFastSettings();
+initTabBar();
 
 window.addEventListener('hashchange', () => showView(viewFromHash()));
 showView(viewFromHash());

@@ -12,6 +12,7 @@
 // Every successful save or delete dispatches WORKOUTS_CHANGED on window
 // (detail { action: 'save'|'delete'|'import', id }).
 import { STORES, get, getAll, put, remove } from './db.js';
+import { EFFORT_LABELS, feelingStep } from './feelings.js';
 
 export const WORKOUTS_CHANGED = 'workouts-changed';
 
@@ -19,20 +20,15 @@ export function notifyWorkoutsChanged(detail) {
   window.dispatchEvent(new CustomEvent(WORKOUTS_CHANGED, { detail }));
 }
 
-// "How did you feel?" for workouts, steps 1-5 in order. The only place
-// this wording lives. Stored as the integer `effort` (index + 1).
-export const EFFORT_LABELS = Object.freeze([
-  'Very easy',
-  'Easy',
-  'Moderate',
-  'Hard',
-  'Very hard',
-]);
+// "How did you feel?" for workouts, steps 1-5 ({ emoji, word }); defined in
+// js/feelings.js with the meal scale, re-exported here. Stored as the
+// integer `effort` (index + 1).
+export { EFFORT_LABELS } from './feelings.js';
 
 export const DURATION_MAX = 1440; // minutes (a day); a sanity cap
 
 export function effortLabel(value) {
-  return EFFORT_LABELS[value - 1] ?? null;
+  return feelingStep('workout', value)?.word ?? null;
 }
 
 export function formatMinutes(min) {
@@ -50,12 +46,11 @@ export function isValidWorkoutRecord(r) {
     && (r.note === undefined || typeof r.note === 'string');
 }
 
-// Card text (Home timeline and Diary).
+// Card text (Home timeline, Diet/Workouts lists): the duration chip; the
+// effort is the entry's `feeling` (js/entries.js).
 export function describeWorkout(w) {
   const chips = [];
   if (w.durationMin) chips.push(formatMinutes(w.durationMin));
-  const effort = effortLabel(w.effort);
-  if (effort) chips.push(effort);
   return { title: w.title, chips, details: w.note?.trim() ?? '' };
 }
 
@@ -82,7 +77,7 @@ export async function listWorkoutsInRange(startMs, endMs) {
     .sort((a, b) => a.takenAt - b.takenAt);
 }
 
-// takenAt of the latest workout with takenAt < ms, or null (Diary paging).
+// takenAt of the latest workout with takenAt < ms, or null (list paging).
 export async function latestWorkoutBefore(ms) {
   const all = await getAll(STORES.workouts);
   let latest = null;

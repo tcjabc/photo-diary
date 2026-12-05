@@ -1,32 +1,45 @@
-// Timeline entry sources, shared by Home (Today/Yesterday) and Diary.
+// Entry sources, shared by Home (Today/Yesterday timeline) and the Diet
+// and Workouts day lists (js/day-list.js).
 //
 // Each source turns one kind of record into common entries:
 //   { type, id, at (epoch ms), title, kind, meta, metaWithTime, chips,
-//     details, thumbBlob|null }
-// (title = main text, meta = secondary text without the entry's time,
-// for the Home timeline whose rail shows the time; metaWithTime = the same
-// for lists without a rail (Diary); kind = a small type label ('' for
-// meals, the default type); chips = small labels such as a feeling or a
-// duration; details = one truncated line; rendered by js/entry-text.js).
+//     feeling, details, thumbBlob|null, label, facts, note }
+// Card fields (rendered by js/entry-text.js):
+//   title        - main text
+//   kind         - a small type label ('' for meals and fasts)
+//   meta         - secondary text without the entry's time
+//   metaWithTime - the same, with the time (lists without a time rail)
+//   chips        - small labels such as "45 min" or "Goal reached"
+//   feeling      - { emoji, word } from js/feelings.js, or null; cards
+//                  show it as an "emoji word" chip, Home as the emoji
+//   details      - one truncated line
+// Home's expanded row:
+//   label        - slot or type label ("Lunch", "Workout", "Fast")
+//   facts        - [{ term, value }] lines (duration, fast times…)
+//   note         - the full details text ('' if none)
 //
 // A source has: type, changeEvent (window event meaning "changed"),
 // list(startMs, endMs) (entries with startMs <= at < endMs),
-// latestBefore(ms) (the latest `at` < ms, or null; Diary paging) and
+// latestBefore(ms) (the latest `at` < ms, or null; list paging) and
 // open(id) (the edit sheet). A new entry type is one more object in
-// SOURCES; Home and Diary need no change.
+// SOURCES. Every function below takes an optional `types` array
+// (e.g. ['meal', 'fast']) to use only those sources; null = all.
 //
 // Ended fasts sit at their endedAt; the running fast is only on the Home
 // fast card.
-import { describeMeal, listMealsInRange, latestMealBefore, MEALS_CHANGED } from './meals.js';
+import {
+  describeMeal, listMealsInRange, latestMealBefore, slotLabel, MEALS_CHANGED,
+} from './meals.js';
 import { describeFast, listEndedFastsInRange, latestEndedFastBefore, FASTS_CHANGED } from './fasts.js';
 import { openMealForEdit } from './meal-sheet.js';
 import { openFastForEdit } from './fast-sheet.js';
 import {
-  describeWorkout, listWorkoutsInRange, latestWorkoutBefore, WORKOUTS_CHANGED,
+  describeWorkout, listWorkoutsInRange, latestWorkoutBefore, formatMinutes, WORKOUTS_CHANGED,
 } from './workouts.js';
 import { openWorkoutForEdit } from './workout-sheet.js';
+import { feelingStep } from './feelings.js';
 import { joinMeta } from './entry-text.js';
-import { formatTime } from './time.js';
+import { formatTime, formatDayTime } from './time.js';
 
 const SOURCES = [
   {
@@ -35,7 +48,7 @@ const SOURCES = [
     async list(startMs, endMs) {
       const meals = await listMealsInRange(startMs, endMs);
       return meals.map((m) => {
-        const { title, slot, details, feeling } = describeMeal(m);
+        const { title, slot, details } = describeMeal(m);
         return {
           type: 'meal',
           id: m.id,
@@ -44,9 +57,13 @@ const SOURCES = [
           kind: '',
           meta: slot ?? '',
           metaWithTime: joinMeta(slot, formatTime(m.takenAt)),
-          chips: feeling ? [feeling] : [],
+          chips: [],
+          feeling: feelingStep('meal', m.feeling),
           details,
           thumbBlob: m.thumbBlob ?? m.photoBlob ?? null,
+          label: slotLabel(m.slot),
+          facts: [],
+          note: details,
         };
       });
     },
@@ -71,8 +88,17 @@ const SOURCES = [
           meta: protocol,
           metaWithTime: protocol, // the start/end times are the details line
           chips: [outcome],
+          feeling: null,
           details: times,
           thumbBlob: null,
+          label: 'Fast',
+          facts: [
+            { term: 'Protocol', value: protocol },
+            { term: 'Started', value: formatDayTime(f.startedAt) },
+            { term: 'Ended', value: formatDayTime(f.endedAt) },
+            { term: 'Result', value: outcome },
+          ],
+          note: '',
         };
       });
     },
@@ -97,8 +123,12 @@ const SOURCES = [
           meta: '',
           metaWithTime: formatTime(w.takenAt),
           chips,
+          feeling: feelingStep('workout', w.effort),
           details,
           thumbBlob: null,
+          label: 'Workout',
+          facts: w.durationMin ? [{ term: 'Duration', value: formatMinutes(w.durationMin) }] : [],
+          note: details,
         };
       });
     },
@@ -109,18 +139,27 @@ const SOURCES = [
   },
 ];
 
-// Window events that mean "entry data changed".
-export const ENTRY_CHANGE_EVENTS = [...new Set(SOURCES.map((s) => s.changeEvent))];
+function sourcesFor(types) {
+  return types ? SOURCES.filter((s) => types.includes(s.type)) : SOURCES;
+}
 
-// All entries with startMs <= at < endMs from every source, oldest first.
-export async function listEntries(startMs, endMs) {
-  const lists = await Promise.all(SOURCES.map((s) => s.list(startMs, endMs)));
+// Window events that mean "entry data changed" for these types.
+export function changeEventsFor(types = null) {
+  return [...new Set(sourcesFor(types).map((s) => s.changeEvent))];
+}
+
+// Every entry change event (Home).
+export const ENTRY_CHANGE_EVENTS = changeEventsFor();
+
+// Entries with startMs <= at < endMs, oldest first.
+export async function listEntries(startMs, endMs, types = null) {
+  const lists = await Promise.all(sourcesFor(types).map((s) => s.list(startMs, endMs)));
   return lists.flat().sort((a, b) => a.at - b.at);
 }
 
-// The latest `at` < ms across all sources, or null when nothing is older.
-export async function latestEntryBefore(ms) {
-  const times = await Promise.all(SOURCES.map((s) => s.latestBefore(ms)));
+// The latest `at` < ms, or null when nothing is older.
+export async function latestEntryBefore(ms, types = null) {
+  const times = await Promise.all(sourcesFor(types).map((s) => s.latestBefore(ms)));
   const found = times.filter((t) => t !== null);
   return found.length ? Math.max(...found) : null;
 }

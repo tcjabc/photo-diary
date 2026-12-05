@@ -50,16 +50,16 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
   - At most one active fast (endedAt null). No `endedAt` index and no DB version bump: the active fast is found by scanning the store, and `startFast` checks and adds in one readwrite transaction.
   - Nothing running is stored. Elapsed, remaining and "eating window opens at" are derived from startedAt, protocolMinutes and `Date.now()` (`startedAt + protocolMinutes * 60000`, no calendar maths) and recomputed on load, visibilitychange, pageshow and focus.
   - `completed` = elapsed >= target at the end time; set on end and recomputed on every edit. Each fast keeps its own protocolMinutes.
-  - Ended fasts appear in Home's timeline and Diary at `endedAt` ("Fasted 16h 12m", protocol, Goal reached / Ended early, start–end times). The active fast appears only on the Home Fast card.
+  - Ended fasts appear in Home's timeline and the Diet tab at `endedAt` ("Fasted 16h 12m", protocol, Goal reached / Ended early, start–end times). The active fast appears only on the Home Fast card.
 - meals: id, takenAt (epoch ms), slot ('breakfast'|'lunch'|'dinner'|'snack'), title?, feeling? (integer 1-5), note? (shown as "Details"), photoBlob?, thumbBlob?, aiAnalysis?, fastId?
   - New and edited meals have a title or a photo. Older entries may have only a note: lists show its first line as the title, and the edit sheet pre-fills Title with that line and Details with the rest (`splitLegacyNote`).
-  - Feeling labels live in one constant, `FEELING_LABELS` in `js/meals.js` (1 Hungry, 2 Slightly hungry, 3 Satisfied, 4 Full, 5 Bloated).
+  - Feeling steps live in one constant, `FEELING_LABELS` in `js/feelings.js` (re-exported by `js/meals.js`), as `{ emoji, word }`: 1 🤤 Hungry, 2 🙂 Slightly hungry, 3 😊 Satisfied, 4 😮‍💨 Full, 5 😖 Bloated. Stored values stay 1-5.
   - title and feeling aren't indexed, so adding them needed no DB version bump.
 - workouts: id, takenAt (epoch ms), title (required, trimmed), durationMin? (positive integer), effort? (integer 1-5), note? (shown as "Details") (`js/workouts.js`)
   - Logged with prompts in this order: "What did you do?" (title), time (defaults to now, never in the future), "Duration (minutes)" (optional; decimals round to the nearest minute; 1-1440), "How did you feel?" (optional effort rating), "Details" (optional). Save needs a title.
-  - Effort labels live in one constant, `EFFORT_LABELS` in `js/workouts.js` (1 Very easy, 2 Easy, 3 Moderate, 4 Hard, 5 Very hard), shown with the shared `mountRating`.
+  - Effort steps live in one constant, `EFFORT_LABELS` in `js/feelings.js` (re-exported by `js/workouts.js`), as `{ emoji, word }`: 1 😌 Very easy, 2 🙂 Easy, 3 😅 Moderate, 4 😤 Hard, 5 🥵 Very hard. They're shown with the shared `mountRating`.
   - No photo. The store's `date` index is from the first sketch and unused; range reads scan the store (no DB version bump).
-  - Cards show the title, a "Workout" type label, a duration chip ("45 min"), an effort chip and one details line.
+  - Cards show the title, a "Workout" type label (left out in the Workouts tab, where every row is a workout), a duration chip ("45 min"), an "emoji word" effort chip and one details line.
 - weighIns: id, date, kg
 - rules: weekStart, text
 - settings (localStorage, `js/settings.js`): protocol, customFastHours, theme, lastBackupAt, backupBannerSnoozedUntil, installHintDismissed; later aiEndpoint, aiKey (never in backups). `setSetting` fires `settings-changed` (detail `{ key }`).
@@ -71,13 +71,43 @@ Rebuild fresh: the data model (timestamped media + notes), anything tied to inte
 - Later: AI check (user's own endpoint/key), filters, charts.
 
 ## Navigation and layout
-- Tab bar: **Home, Diary, Settings** (hash routes `#home`, `#diary`, `#settings`). Home is the default; unknown or empty hashes show Home. Views are `<section data-view>` toggled by `js/app.js`, which fires a `viewchange` event (`detail.view`) that feature modules use to render on enter and free memory (blob URLs) on leave.
-- Home ("My day"): Fast card (`js/fast-card.js`: status chip, Not fasting + Start fast, or the compact ring with elapsed H:MM:SS, remaining or "+overtime", eating-window time, End fast and Edit), then a Today timeline, a Yesterday section (hidden when empty) and a "View full diary" link. The card ticks once a second only while Home and the page are visible and a fast is active.
-- Home's timeline and Diary are both built from entry sources in `js/entries.js` (meals, workouts and ended fasts; a new type is one more source with `list`, `latestBefore`, `open`, `changeEvent`). Entries carry `kind` (a small type label, "Workout"; empty for meals and fasts) and `chips` (an array), rendered by `entryText` and summarised for screen readers by `entryLabel` in `js/entry-text.js`. Diary loads 14-day windows from the newest entry, and "Load more" adds the 14 days ending at the next older entry (empty stretches are skipped).
-- Adding entries goes through the floating "+" (FAB, `js/fab.js`) on Home and Diary, not per-view Add buttons. Its menu holds Log meal, Log workout and Start fast / End fast (label refreshed each time the menu opens); unbuilt items stay visible as disabled "Soon".
+- **Tab bar:** **Home, Diet, Workouts, Settings**, with hash routes `#home`, `#diet`, `#workouts` and `#settings`.
+  - Home is the default, and unknown or empty hashes show Home. The old `#diary` is replaced by `#diet` with `history.replaceState`, so no history entry is added.
+  - Views are `<section data-view>` toggled by `js/app.js`, which fires a `viewchange` event (`detail.view`). Feature modules use it to render on enter and to free memory (blob URLs) on leave.
+- **Scrolling:** the document (window) is the only scroller; the tab bar and FAB are fixed.
+  - Changing views scrolls to the top instantly, before `viewchange`, so a module can still scroll elsewhere (the Home backup reminder → Settings › Backup).
+  - Tapping the active tab smooth-scrolls to the top, or jumps there with `prefers-reduced-motion`.
+  - `.app-main` pads its bottom by `--scroll-end-clearance` plus the safe area, so the last item scrolls clear of the FAB and tab bar.
+- **Times:** `formatTime` in `js/time.js` is the one time format everywhere: 24-hour, zero-padded "09:03" (hand-rolled, not locale-dependent). Lists use tabular numerals.
+- **Home ("My day"):**
+  - The Fast card (`js/fast-card.js`) shows a status chip, then either Not fasting + Start fast, or the compact ring with elapsed H:MM:SS, the remaining time or "+overtime", the eating-window time, End fast and Edit. It ticks once a second only while Home and the page are visible and a fast is active.
+  - Below it: a Today timeline and a Yesterday section (hidden when empty).
+- **Home timeline (`js/home.js`):** rows are collapsed to one line.
+  - Collapsed: time, the dot on the rail, a one-line title with an ellipsis, and a fixed-width feeling-emoji column (reserved when empty, so emojis line up).
+  - Each row is a `<button aria-expanded aria-controls>`; tapping it toggles the panel, and several can be open. The panel shows:
+    - the slot or type label and the `facts` (duration, fast protocol, start, end and result);
+    - the feeling as "emoji word", the full details and the photo;
+    - an Edit button, which opens the sheet. Tapping the row itself never opens the sheet.
+  - Open rows live in memory only while Home shows. They survive the re-render after an edit and are cleared on leave.
+  - Photo blob URLs are created on expand and revoked on collapse, re-render and leave.
+- **Diet and Workouts:** one shared module, `js/day-list.js`, mounted twice by `js/app.js` with `initDayList({ view, types, listId, loadMoreId, emptyText, errorText, showKind })`. Diet uses `['meal', 'fast']`; Workouts uses `['workout']` with `showKind: false`.
+  - It loads 14-day windows from the newest entry of those types, and "Load more" adds the 14 days ending at the next older one (empty stretches are skipped).
+  - Photo meals are grid tiles and everything else is a row. Tapping one opens its edit sheet.
+- **Entry sources (`js/entries.js`):** meals, workouts and ended fasts. A new type is one more source with `list`, `latestBefore`, `open` and `changeEvent`.
+  - `listEntries`, `latestEntryBefore` and `changeEventsFor` take an optional `types` array.
+  - Entries carry card fields: `kind` (a small type label, "Workout"; empty for meals and fasts), `chips` (an array), `feeling` (a `{ emoji, word }` step or null) and `details`. They also carry fields for Home's expanded row: `label` (slot or type), `facts` (`[{ term, value }]`) and `note` (the full details).
+  - Cards are rendered by `entryText` in `js/entry-text.js`, with the feeling as an "emoji word" chip. `entryLabel` summarises a card for screen readers, in words only.
+- **FAB:** adding entries goes through the floating "+" (`js/fab.js`) on Home, Diet and Workouts (hidden on Settings), not per-view Add buttons.
+  - The same menu shows everywhere, rendered from one `MENU_ITEMS` array (`{ action, label, run, liveLabel?, soon? }`): Log meal, Log workout and Start fast / End fast. The `liveLabel` is refreshed each time the menu opens.
+  - A new item is one more entry; unbuilt ones (`soon: true`) stay visible as disabled "Soon".
 - One shared add/edit sheet per entry type, outside `<main>` (meals: `js/meal-sheet.js`; workouts: `js/workout-sheet.js`; fasts: `js/fast-sheet.js` with modes start, end, edit-active (Discard), edit-ended (Delete)). All use `js/sheet.js` for open/close, backdrop, Escape, the sessionStorage draft and the keep-exact-time rule. Saving or deleting dispatches a change event (`meals-changed`, `workouts-changed`, `fasts-changed` with `{ action: 'start'|'edit'|'end'|'discard'|'delete'|'import', id }`) that every view listens to, so whatever is showing refreshes.
 - Fast sheet validation: start never in the future; end after the start and never in the future; custom hours whole 1-48. An untouched "now" time field in start/end mode means the moment the button is tapped.
-- Shared building blocks: `js/protocol-picker.js` (16:8 / 18:6 / 20:4 / Custom + hours; used by the fast sheet and Settings › Fasting), `js/rating.js` (`mountRating`, a reusable N-step rating; meals use it with `FEELING_LABELS`, workouts with `EFFORT_LABELS`) and `js/entry-text.js` (card text: title, meta "Slot · time", chip, one details line), used by both Diary and the Home timeline.
+- Shared building blocks:
+  - `js/protocol-picker.js`: 16:8 / 18:6 / 20:4 / Custom + hours, used by the fast sheet and Settings › Fasting.
+  - `js/feelings.js`: `FEELING_LABELS`, `EFFORT_LABELS`, `feelingStep(kind, value)`, `feelingEmoji(kind, value)` and `feelingText(kind, value)`, where `kind` is `'meal' | 'workout'`. It has no imports.
+  - `js/rating.js`: `mountRating`, a reusable N-step rating. Steps show their emoji, the ends show their words, and the selected value reads "emoji word". aria-labels use the words. Meals use it with `FEELING_LABELS`, workouts with `EFFORT_LABELS`.
+  - `js/entry-text.js`: card text (title, meta "Slot · time", chips, the feeling chip, one details line).
+  - `js/day-list.js`: the Diet and Workouts lists.
 - The install hint sits at the top of `<main>` in the page flow, so it never covers the FAB or lists.
 
 ## Deploys and versioning

@@ -1,5 +1,5 @@
 // Meal data: slots, default slot by time of day, and IndexedDB access.
-// No DOM here; js/meal-sheet.js, js/diary.js and js/home.js own the UI.
+// No DOM here; js/meal-sheet.js, js/day-list.js and js/home.js own the UI.
 //
 // Every successful save or delete dispatches MEALS_CHANGED on window, so
 // whichever view is showing can refresh, wherever the change came from.
@@ -13,6 +13,7 @@
 //   shows its first line as the title.
 // - title and feeling aren't indexed, so no DB version bump was needed.
 import { STORES, get, put, remove, getAllByIndex, getPageByIndex } from './db.js';
+import { feelingStep } from './feelings.js';
 
 export const MEALS_CHANGED = 'meals-changed';
 
@@ -32,25 +33,20 @@ export function slotLabel(id) {
   return SLOTS.find((s) => s.id === id)?.label ?? 'Meal';
 }
 
-// "How did you feel?" steps 1-5, in order. The only place this wording
-// lives: change it here. Stored as the integer `feeling` (index + 1).
-export const FEELING_LABELS = Object.freeze([
-  'Hungry',
-  'Slightly hungry',
-  'Satisfied',
-  'Full',
-  'Bloated',
-]);
+// "How did you feel?" steps 1-5 ({ emoji, word }); defined in
+// js/feelings.js with the workout scale, re-exported here. Stored as the
+// integer `feeling` (index + 1).
+export { FEELING_LABELS } from './feelings.js';
 
 export function feelingLabel(value) {
-  return FEELING_LABELS[value - 1] ?? null;
+  return feelingStep('meal', value)?.word ?? null;
 }
 
-// What a list card shows for a meal (Diary and Home):
+// What a card shows for a meal (Diet and Home):
 //   title   - the title; else the note's first line (older entries); else the slot
 //   slot    - slot label, or null when the title already is the slot label
 //   details - the note, only when a real title is the main text
-//   feeling - the feeling label, or null
+//   feeling - the feeling word, or null
 export function describeMeal(meal) {
   const title = meal.title?.trim() ?? '';
   const note = meal.note?.trim() ?? '';
@@ -113,7 +109,7 @@ export function listMealsNewestFirst({ upper = Infinity, limit }) {
   });
 }
 
-// takenAt of the latest meal with takenAt < ms, or null (Diary paging).
+// takenAt of the latest meal with takenAt < ms, or null (list paging).
 export async function latestMealBefore(ms) {
   const [meal] = await getPageByIndex(STORES.meals, 'takenAt', {
     range: IDBKeyRange.upperBound(ms, true),

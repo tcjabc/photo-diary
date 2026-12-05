@@ -82,16 +82,23 @@
       <h2 id="home-yesterday-title">Yesterday</h2>
       <ol class="timeline" id="home-yesterday"></ol>
     </section>
-
-    <a class="view-link" href="#diary">View full diary</a>
   </section>
 
-  <section data-view="diary" aria-labelledby="diary-title" hidden>
+  <!-- Diet and Workouts: the shared day list (js/day-list.js), mounted by js/app.js. -->
+  <section data-view="diet" aria-labelledby="diet-title" hidden>
     <header class="view-header">
-      <h1 id="diary-title">Diary</h1>
+      <h1 id="diet-title">Diet</h1>
     </header>
-    <div id="meal-list"></div>
-    <button type="button" class="load-more" id="meal-load-more" hidden>Load more</button>
+    <div id="diet-list"></div>
+    <button type="button" class="load-more" id="diet-load-more" hidden>Load more</button>
+  </section>
+
+  <section data-view="workouts" aria-labelledby="workouts-title" hidden>
+    <header class="view-header">
+      <h1 id="workouts-title">Workouts</h1>
+    </header>
+    <div id="workouts-list"></div>
+    <button type="button" class="load-more" id="workouts-load-more" hidden>Load more</button>
   </section>
 
   <section data-view="settings" aria-labelledby="settings-title" hidden>
@@ -169,26 +176,17 @@
   </section>
 </main>
 
-<!-- Quick-log FAB (Home and Diary). The menu opens above the button. -->
+<!-- Quick-log FAB (Home, Diet, Workouts). The menu opens above the button;
+     its items are rendered by js/fab.js (MENU_ITEMS). -->
 <div class="fab-wrap" id="fab-wrap" hidden>
-  <ul class="fab-menu" id="fab-menu" role="menu" aria-label="Quick log" hidden>
-    <li role="none">
-      <button type="button" class="fab-menu-item" role="menuitem" data-action="log-meal">Log meal</button>
-    </li>
-    <li role="none">
-      <button type="button" class="fab-menu-item" role="menuitem" data-action="log-workout">Log workout</button>
-    </li>
-    <li role="none">
-      <button type="button" class="fab-menu-item" role="menuitem" data-action="fast">Start fast</button>
-    </li>
-  </ul>
+  <ul class="fab-menu" id="fab-menu" role="menu" aria-label="Quick log" hidden></ul>
   <button type="button" class="fab" id="fab" aria-label="Quick log" aria-haspopup="menu" aria-expanded="false" aria-controls="fab-menu">
     <svg class="fab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
   </button>
 </div>
 
 <!-- Add/edit meal sheet (js/meal-sheet.js). Outside <main> so it opens
-     from any view: FAB, Home timeline, Diary, draft restore on load. -->
+     from any view: FAB, Home timeline, Diet, draft restore on load. -->
 <dialog class="sheet" id="meal-sheet" aria-labelledby="meal-sheet-title">
   <form class="sheet-body" id="meal-form" method="dialog" novalidate>
     <header class="sheet-header">
@@ -332,9 +330,15 @@
     <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>
     <span>Home</span>
   </a>
-  <a class="tab" href="#diary" data-tab="diary">
-    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-    <span>Diary</span>
+  <a class="tab" href="#diet" data-tab="diet">
+    <!-- Fork and knife -->
+    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v6a2.5 2.5 0 0 0 5 0V3M8.5 3v18M17 21V3c-2.2 1.2-3.5 4-3.5 8h3.5"/></svg>
+    <span>Diet</span>
+  </a>
+  <a class="tab" href="#workouts" data-tab="workouts">
+    <!-- Dumbbell -->
+    <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M21 10v4M6.5 7v10M17.5 7v10M6.5 12h11"/></svg>
+    <span>Workouts</span>
   </a>
   <a class="tab" href="#settings" data-tab="settings">
     <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>

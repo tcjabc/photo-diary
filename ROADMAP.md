@@ -6,15 +6,18 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [ ] Repo scaffold (`photo-diary`): copy PWA shell, manifest, service worker, theme from the workout PWA; GitHub Pages deploy; iOS standalone meta tags and install prompt
 - [x] Fasting timer: start now or at a set time, end/discard, edit active and ended fasts, protocols (16:8, 18:6, 20:4, custom hours 1-48), progress ring on the Home card, state derived from timestamps and recomputed on open/resume
 - [x] In-app eating window open/closed indicator (no notifications on iOS): status chip Fasting / Goal reached / Eating window, "Eating window opens at …"
-- [x] Ended fasts in the Home timeline and Diary; Diary loads all entry types in 14-day windows with "Load more"
+- [x] Ended fasts in the Home timeline and the Diet tab; lists load in 14-day windows with "Load more"
 - [x] Photo meal entry: iOS-reliable file input capture, resize on save, timestamp, optional note, meal slot
 - [x] Day-grouped grid/archive view
 - [x] Home ("My day") screen: Fast card placeholder, Today/Yesterday timeline built from entry sources, link to the full diary
-- [x] Quick-log FAB (Home and Diary): Log meal, Log workout, Start fast / End fast
+- [x] Quick-log FAB (Home, Diet, Workouts): Log meal, Log workout, Start fast / End fast
 - [x] App version in Settings (`js/version.js`), Check for updates, "Update ready, tap to reload"
 - [x] Entry titles and feelings: meal title ("What did you have?"), optional "How did you feel?" 5-step rating, note relabelled "Details"; cards show the title, slot and time, a feeling chip and one details line
 - [x] Quick workout log: title, time, optional minutes, optional effort ("How did you feel?", Very easy … Very hard), optional details; in the Home timeline and Diary with a "Workout" label
 - [x] Backups: persistent storage request and status, zip + share sheet to Files/iCloud (download fallback), 7-day in-app reminder with 24 h snooze, merge-only restore/import
+- [x] Navigation restructure: tabs Home / Diet / Workouts / Settings (`#diary` redirects to `#diet`); a shared day list (`js/day-list.js`) for Diet (meals + fasts) and Workouts; scroll to top on tab change and on re-tapping the active tab; FAB on Home, Diet and Workouts
+- [x] Home timeline as collapsed one-line rows (time, title, feeling emoji column) that expand for details, photo and Edit
+- [x] Feeling emoji on both scales (`js/feelings.js`); the rating shows emoji; one 24-hour time format everywhere
 
 ## v2
 - [ ] Weight entry + 7-day rolling average
@@ -35,9 +38,12 @@ Status key: [ ] planned, [~] in progress, [x] live
 - No notifications in v1 (iOS needs a push server)
 - Photos: stored as two re-encoded JPEGs, 1600px @ 0.8 (photoBlob) + 360px @ 0.7 (thumbBlob); the original file is never stored
 - Meal entry: title OR photo required (was photo OR note), everything else optional; slots Breakfast / Lunch / Dinner / Snack pre-selected by time
-- Feeling: 1 Hungry, 2 Slightly hungry, 3 Satisfied, 4 Full, 5 Bloated, stored as integer `feeling`; wording in one constant (`FEELING_LABELS`). The rating control is reusable for a workout effort rating later
+- Feeling: 1 Hungry, 2 Slightly hungry, 3 Satisfied, 4 Full, 5 Bloated, stored as integer `feeling`; wording and emoji in one constant (`FEELING_LABELS`, `js/feelings.js`). The rating control is shared with the workout effort rating
 - Camera: two buttons, "Take photo" (capture) and "Choose photo" (library)
-- Navigation: tab bar Home / Diary / Settings; Home is the default; adding things goes through the FAB (no per-view Add buttons)
+- Navigation: tab bar Home / Diet / Workouts / Settings (was Home / Diary / Settings; `#diary` redirects to `#diet`); Home is the default; adding things goes through the FAB (no per-view Add buttons) on Home, Diet and Workouts
+- Home timeline: collapsed rows; tapping a row expands it, editing is the Edit button inside; open rows aren't persisted
+- Feeling scales: an emoji per step (`{ emoji, word }` in `js/feelings.js`), stored values unchanged; cards show "emoji word", Home rows the emoji alone; screen readers get the words
+- Times: one 24-hour "HH:MM" format everywhere, independent of the device's 12/24 h setting
 - Backups: zip via vendored fflate, formatVersion 1 (`data.json` + `photos/` + `thumbs/`); two taps (prepare, then share) for iOS; restore merges by id and never overwrites; settings in a backup are ignored on restore (v1)
 - Fasting protocol setting: `protocol` ('16:8' | '18:6' | '20:4' | 'custom') + `customFastHours` (integer 1-48); only the default for the next fast, each fast stores its own `protocolMinutes`; customFastHours is in the backup settings allowlist
 - One active fast at a time; no `endedAt` index (no DB version bump); completed fasts sit at their `endedAt` in timelines; `completed` = target reached at end time
