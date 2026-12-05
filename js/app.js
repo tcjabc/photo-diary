@@ -23,6 +23,7 @@ import { showToast } from './toast.js';
 import { openDB, DB_VERSION_CHANGE, DB_BLOCKED } from './db.js';
 import { initFastCard } from './fast-card.js';
 import { initFastSettings } from './fast-settings.js';
+import { initWindowFlagSetting } from './window-flags.js';
 import { initDayList } from './day-list.js';
 import { initHome } from './home.js';
 import { initFab } from './fab.js';
@@ -138,6 +139,7 @@ initUpdates();
 initBackupUi();
 initBackupReminder();
 initFastSettings();
+initWindowFlagSetting();
 initWaterSettings();
 initTabBar();
 

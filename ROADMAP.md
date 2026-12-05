@@ -28,7 +28,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Weight entry + 7-day rolling average: weight sheet (kg, comma accepted, Undo), Home Weight widget (7-day average, change vs last week, sparkline), per-day weight rows in Diet, weigh-ins in backups (DB version 3)
 - [ ] Weekly review: fasting adherence %, entry count, avg eating window, weight trend arrow
 - [ ] Weekly adjustment-rule field
-- [ ] Flag meals taken inside the fasting window
+- [x] Eating window flags on meals: "During fast" / "After window" chips on Home rows, Diet cards and the meal sheet, derived from the fasts (`getMealWindowFlag`); drink-only meals never flagged; "2 of 3 in window" on the Meals widget; a Settings switch to hide them
 
 ## Later
 - [ ] AI check (off by default, user's own endpoint/key, per-entry analyze, editable estimate text)
@@ -58,6 +58,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Home dashboard: fixed widget order (Fast, Water + Meals side by side, Workouts), no customisation; weeks run Monday to Sunday on the local calendar
 - Eating window: derived, never stored; opens when the most recent fast ends and lasts 24 h minus that fast's target (16:8 -> 8 h; a target of 24 h or more has no window); "Window closed" shows for 24 h after it ends, then "Not fasting"
 - Water levels: records gain optional `kind` ('amount' default, 'level', 'refill'), `levelMl`, `capacityMl`, `mealId`, `createdAt` (no DB version bump); intake is derived, never stored; each day starts with the bottle full; a higher level without a refill is an assumed refill (capacity minus level); a reading on a bottle of another size starts from full; `dailyBottle` is in the backup allowlist; old amount records count as before
+- Window flags: derived at render time, never stored (`meal.fastId` ignored); neutral wording; a meal at the exact window end is "After window"; no flag more than 24 h after a window closes (same as the widget's "Not fasting"), before the first fast or after a 24 h+ target; drink-only meals are exempt, legacy note-only meals count as titled
 - Drink: a meal field (`drink`, max 120 characters, plus `drinkPhotoBlob`/`drinkThumbBlob`), not a separate entry type, and not counted as water; a meal can be just a drink
 - Weight: record `{ id, takenAt, kg (20-400, 1 decimal) }` in the existing `weighIns` store (DB version 3 adds its `takenAt` index); kg only; each day counts once (its last reading); the headline is the 7-day average (needs 2+ days), never a single reading; change = vs the average 7 days earlier; not in the Home timeline, one row per day in Diet
 - Versioning: one `APP_VERSION` (`YYYY.MM.DD-N`) in `js/version.js`, shared by the page and the service worker; updates wait for a tap instead of auto-activating

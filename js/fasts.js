@@ -165,6 +165,64 @@ export function getFastPhase(now, fasts) {
   return out;
 }
 
+// --- Meal window flags --------------------------------------------------------------
+
+export const WINDOW_FLAG = Object.freeze({
+  DURING: 'during-fast',
+  AFTER: 'after-window',
+  INSIDE: 'in-window',
+});
+
+// A meal that can be flagged: it has a title or a photo (a legacy entry
+// with only a note counts as titled, like the lists show it). Drink-only
+// meals are never flagged, so black coffee during a fast doesn't nag.
+export function isFlaggableMeal(meal) {
+  if (!meal) return false;
+  if (typeof meal.title === 'string' && meal.title.trim()) return true;
+  if (meal.photoBlob || meal.thumbBlob) return true;
+  const hasDrink = (typeof meal.drink === 'string' && meal.drink.trim()) || meal.drinkPhotoBlob || meal.drinkThumbBlob;
+  return Boolean(!hasDrink && typeof meal.note === 'string' && meal.note.trim());
+}
+
+// Where a meal's takenAt falls relative to the fasts (pure; derived at
+// render time from the fast records, a stored meal.fastId is ignored):
+//   during-fast   a fast contains it (startedAt <= takenAt < endedAt, or
+//                 the active fast from its start)
+//   in-window     no fast contains it, and it is inside the eating window
+//                 of the most recent fast that ended at or before it
+//                 (endedAt <= takenAt < endedAt + 24 h - target)
+//   after-window  later than that window's end (takenAt === windowEnd is
+//                 already after, like getFastPhase), up to CLOSED_FOR_MS
+//                 after it (the widget's "Window closed"); a later fast
+//                 that contains the meal makes it during-fast instead
+// Returns { flag, fast, windowStart, windowEnd } (window fields null for
+// during-fast), or null when there is no flag to give: flags switched off
+// (settings.showWindowFlags === false), not a flaggable meal (see
+// isFlaggableMeal), or no fast context (no fast before it, a target of
+// 24 h or more, or more than CLOSED_FOR_MS after the window).
+export function getMealWindowFlag(meal, fasts, settings = {}) {
+  if (settings?.showWindowFlags === false) return null;
+  if (!meal || !Number.isFinite(meal.takenAt) || !isFlaggableMeal(meal)) return null;
+  const at = meal.takenAt;
+  let lastEnded = null;
+  for (const f of Array.isArray(fasts) ? fasts : []) {
+    if (!f || !Number.isFinite(f.startedAt)) continue;
+    const ended = f.endedAt != null;
+    if (f.startedAt <= at && (!ended || at < f.endedAt)) {
+      return { flag: WINDOW_FLAG.DURING, fast: f, windowStart: null, windowEnd: null };
+    }
+    if (ended && f.endedAt <= at && (!lastEnded || f.endedAt > lastEnded.endedAt)) lastEnded = f;
+  }
+  if (!lastEnded) return null;
+  const length = DAY - lastEnded.protocolMinutes * MINUTE;
+  if (!(length > 0)) return null;
+  const windowStart = lastEnded.endedAt;
+  const windowEnd = windowStart + length;
+  if (at < windowEnd) return { flag: WINDOW_FLAG.INSIDE, fast: lastEnded, windowStart, windowEnd };
+  if (at - windowEnd >= CLOSED_FOR_MS) return null;
+  return { flag: WINDOW_FLAG.AFTER, fast: lastEnded, windowStart, windowEnd };
+}
+
 // Card text for an ended fast (Home timeline and Diet).
 export function describeFast(fast) {
   return {
@@ -200,6 +258,11 @@ function newest(fasts) {
 
 export function getFast(id) {
   return get(STORES.fasts, id);
+}
+
+// Every fast (meal window flags need all of them; one small record each).
+export function listAllFasts() {
+  return getAll(STORES.fasts);
 }
 
 // One scan: every fast, the active one (newest if, against the rules,

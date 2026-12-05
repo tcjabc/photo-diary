@@ -28,6 +28,11 @@
 //   it, switching the toggle off deletes it. Deleting the meal keeps the
 //   water record and only removes its mealId. The water level alone isn't
 //   meal content (log it with Log water instead).
+// - Eating window line under Time (js/window-flags.js): "During a 16:8 fast
+//   that started …", "After the eating window, which closed at …" or "In
+//   the eating window, open until …", from all fasts (loaded on open and on
+//   fasts-changed) and the time, title and photo as they are in the form.
+//   Hidden while the flags setting is off or there is no fast context.
 // - Open/close, backdrop, Escape, the draft store and the keep-exact-time
 //   rule come from js/sheet.js (shared with the fast sheet).
 import {
@@ -41,6 +46,8 @@ import {
 import { levelChangeText } from './water-levels.js';
 import { mountLevelControl } from './level-control.js';
 import { showToast } from './toast.js';
+import { listAllFasts, getMealWindowFlag, FASTS_CHANGED } from './fasts.js';
+import { windowFlagLine, windowFlagsShown, flagGlyph, WINDOW_FLAGS_CHANGED } from './window-flags.js';
 import { processPhoto } from './image.js';
 import { toDateTimeLocal } from './time.js';
 import { newId } from './db.js';
@@ -207,8 +214,47 @@ async function syncMealWater(meal) {
   }
 }
 
+// --- Eating window line --------------------------------------------------------------
+
+async function loadFasts() {
+  if (!sheet) return;
+  const session = sheetSession;
+  try {
+    const fasts = await listAllFasts();
+    if (session !== sheetSession || !sheet) return;
+    sheet.fasts = fasts;
+  } catch (err) {
+    console.warn('Could not load fasts for the window line:', err);
+  }
+  refreshWindowLine();
+}
+
+function refreshWindowLine() {
+  if (!sheet) return;
+  const takenAt = currentTakenAt();
+  const candidate = {
+    takenAt,
+    title: els.mealTitle.value,
+    photoBlob: sheet.photoBlob,
+    drink: customDrink(),
+    drinkPhotoBlob: sheet.customOn && hasDrinkPhoto() ? true : null,
+  };
+  const result = sheet.fasts && Number.isFinite(takenAt)
+    ? getMealWindowFlag(candidate, sheet.fasts, { showWindowFlags: windowFlagsShown() }) : null;
+  const line = windowFlagLine(result, takenAt);
+  els.windowLine.hidden = !line;
+  if (!line) {
+    els.windowLine.replaceChildren();
+    delete els.windowLine.dataset.flag;
+    return;
+  }
+  els.windowLine.dataset.flag = line.flag;
+  els.windowLine.replaceChildren(...(line.flag === 'in-window' ? [] : [flagGlyph(line.flag)]), line.text);
+}
+
 function updateControls() {
   els.save.disabled = !canSave();
+  refreshWindowLine();
   els.removePhoto.hidden = !sheet.photoBlob || sheet.processing;
   els.photoStatus.hidden = !sheet.processing;
   els.drinkStatus.hidden = !sheet.drinkProcessing;
@@ -300,6 +346,7 @@ function openSheet({ mode, record = null, draft = null }) {
     water: null,              // the linked level record (edit mode, once loaded)
     waterCreatedAt: Date.now(),
     waterToken: 0,
+    fasts: null,              // every fast, for the window line (loadFasts)
     processing: false,
     saving: false,
     previewUrl: null,
@@ -333,6 +380,7 @@ function openSheet({ mode, record = null, draft = null }) {
   writeDraft();
   if (record) loadLinkedWater(record, draft);
   if (sheet.waterOn) refreshWaterPreview();
+  loadFasts();
 }
 
 function closeSheet() {
@@ -562,6 +610,7 @@ export function initMealSheet() {
     libraryInput: document.getElementById('meal-photo-library'),
     slots: document.getElementById('meal-slot'),
     time: document.getElementById('meal-time'),
+    windowLine: document.getElementById('meal-window-flag'),
     note: document.getElementById('meal-note'),
     drink: document.getElementById('meal-drink'),
     drinkPreview: document.getElementById('meal-drink-preview'),
@@ -637,11 +686,18 @@ export function initMealSheet() {
     sheet.slotTouched = true;
     writeDraft();
   });
+  els.time.addEventListener('input', refreshWindowLine);
   els.time.addEventListener('change', () => {
+    refreshWindowLine();
     if (!sheet.slotTouched) setSlot(defaultSlotFor(currentTakenAt()));
     refreshWaterPreview();
     writeDraft();
   });
+
+  window.addEventListener(FASTS_CHANGED, () => {
+    if (sheet) loadFasts();
+  });
+  window.addEventListener(WINDOW_FLAGS_CHANGED, refreshWindowLine);
 
   restoreDraft();
 }

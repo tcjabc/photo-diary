@@ -17,6 +17,9 @@
 //   bottle level logged with the meal, the full details, the photo for photo meals and
 //   an Edit button that opens the entry's edit sheet. A meal without a
 //   title shows its drink as the row title.
+// - Eating window flags (js/window-flags.js): a collapsed meal row shows the
+//   flag's glyph after the title, the open panel its chip ("During fast",
+//   "After window") next to the label; the row's aria-label says the words.
 // - Expanded rows are remembered only in memory while Home is showing (so
 //   a row stays open after editing it) and forgotten when Home is left.
 // - Photos (meal and drink): blob URLs are created when a row expands and
@@ -25,6 +28,7 @@
 //   comes back to the foreground and when the date rolls over (DAY_CHANGED).
 import { listEntries, openEntry, ENTRY_CHANGE_EVENTS, TIMELINE_TYPES } from './entries.js';
 import { waterTotal, formatMl } from './water.js';
+import { windowFlagChip, windowFlagMarker, FLAG_TEXT } from './window-flags.js';
 import { DAY_CHANGED } from './day-watch.js';
 import { dateKey, dayRange, formatTime } from './time.js';
 
@@ -125,14 +129,17 @@ function timelineItem(entry) {
   const label = entry.label === entry.title ? '' : entry.label;
   const drink = entry.drink && !entry.drink.isTitle && entry.drink.text ? `drink ${entry.drink.text}` : '';
   const water = entry.water ? `water ${entry.water}` : '';
-  row.setAttribute('aria-label', [time, entry.title, label, entry.feeling?.word, drink, water].filter(Boolean).join(', '));
+  const flag = entry.windowFlag ? FLAG_TEXT[entry.windowFlag] : '';
+  row.setAttribute('aria-label', [time, entry.title, label, flag, entry.feeling?.word, drink, water].filter(Boolean).join(', '));
 
   const dot = span('timeline-dot');
   dot.setAttribute('aria-hidden', 'true');
   const body = span('timeline-body');
   const feeling = span('timeline-feeling', entry.feeling?.emoji ?? '');
   feeling.setAttribute('aria-hidden', 'true');
-  body.append(span('timeline-title', entry.title), feeling);
+  body.append(span('timeline-title', entry.title));
+  if (entry.windowFlag) body.append(windowFlagMarker(entry.windowFlag));
+  body.append(feeling);
   row.append(span('timeline-time', time), dot, body);
 
   const panel = document.createElement('div');
@@ -167,7 +174,13 @@ function panelContent(entry, key) {
   const parts = [];
 
   const label = span('badge timeline-label', entry.label);
-  parts.push(label);
+  if (entry.windowFlag) {
+    const head = span('timeline-panel-head');
+    head.append(label, windowFlagChip(entry.windowFlag));
+    parts.push(head);
+  } else {
+    parts.push(label);
+  }
 
   const facts = [...entry.facts];
   if (entry.feeling) facts.push({ term: 'Feeling', feeling: entry.feeling });

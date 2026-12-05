@@ -25,6 +25,7 @@ export const DEFAULTS = Object.freeze({
                             // (share resolved, or fallback download tapped)
   backupBannerSnoozedUntil: null, // ms; Home backup reminder hidden until then
   installHintDismissed: false,
+  showWindowFlags: true,    // mark meals logged during a fast / after the eating window (js/window-flags.js)
 });
 
 function readAll() {

@@ -63,6 +63,7 @@ const APP_SHELL = [
   './js/water-sheet.js',
   './js/water-levels.js',
   './js/level-control.js',
+  './js/window-flags.js',
   './js/weight.js',
   './js/weight-sheet.js',
   './js/vendor/fflate.js',

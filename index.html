@@ -126,6 +126,7 @@
           </div>
           <p class="widget-stat" id="widget-meals-count"></p>
           <p class="widget-detail" id="widget-meals-last" hidden></p>
+          <p class="widget-detail" id="widget-meals-window" hidden></p>
           <p class="feeling-strip" id="widget-meals-feelings" role="img" hidden></p>
         </a>
         <button type="button" class="compact widget-action" id="widget-meals-log">Log meal</button>
@@ -221,6 +222,16 @@
           <div id="setting-protocol"></div>
           <p class="form-error" id="setting-protocol-error" role="alert" hidden></p>
         </fieldset>
+      </li>
+      <li class="settings-row">
+        <span class="settings-label">
+          <span id="setting-window-flags-label">Show eating window flags</span>
+          <span class="field-hint" id="setting-window-flags-hint">Marks meals logged during a fast or after the eating window. Off only hides the marks; your entries don't change.</span>
+        </span>
+        <button type="button" class="switch" id="setting-window-flags" role="switch" aria-checked="true" aria-labelledby="setting-window-flags-label" aria-describedby="setting-window-flags-hint">
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span class="switch-text" data-switch-text>On</span>
+        </button>
       </li>
     </ul>
 
@@ -385,7 +396,8 @@
 
     <div class="field">
       <label class="field-label" for="meal-time">Time</label>
-      <input class="input" type="datetime-local" id="meal-time" name="takenAt">
+      <input class="input" type="datetime-local" id="meal-time" name="takenAt" aria-describedby="meal-window-flag">
+      <p class="window-line" id="meal-window-flag" hidden></p>
     </div>
 
     <fieldset class="field">

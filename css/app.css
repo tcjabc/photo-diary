@@ -1979,3 +1979,143 @@ textarea.input {
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
+
+/* --- Eating window flags on meals (js/window-flags.js) ---------------------------- */
+
+.flag-glyph {
+  flex: none;
+  width: var(--flag-glyph-size);
+  height: var(--flag-glyph-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chip-window {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chip-window[data-flag="during-fast"] {
+  border-color: transparent;
+  background: var(--flag-during-bg);
+  color: var(--flag-during-text);
+}
+
+.chip-window[data-flag="after-window"] {
+  color: var(--flag-after-text);
+}
+
+/* Collapsed Home row: the glyph alone, between the title and the emoji. */
+.window-marker {
+  display: inline-flex;
+  flex: none;
+}
+
+.window-marker .flag-glyph {
+  width: var(--flag-marker-size);
+  height: var(--flag-marker-size);
+}
+
+.window-marker[data-flag="during-fast"] {
+  color: var(--flag-during-text);
+}
+
+.window-marker[data-flag="after-window"] {
+  color: var(--flag-after-text);
+}
+
+/* Open Home row: the slot label and the flag chip side by side. */
+.timeline-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Meal sheet: the line under Time. */
+.window-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.window-line[data-flag="during-fast"] {
+  color: var(--flag-during-text);
+}
+
+/* --- On/off switch (Settings) ------------------------------------------------------ */
+
+.settings-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-label .field-hint {
+  margin-top: var(--space-1);
+}
+
+.switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--tap-target);
+  min-height: var(--tap-target);
+  padding: 0 var(--space-1);
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.switch-track {
+  position: relative;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  border-radius: var(--radius-pill);
+  background: var(--switch-track-off);
+  transition: background var(--duration-fast);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc((var(--switch-height) - var(--switch-thumb)) / 2);
+  width: var(--switch-thumb);
+  height: var(--switch-thumb);
+  border-radius: var(--radius-pill);
+  background: var(--switch-thumb-off);
+  transform: translateY(-50%);
+  transition: left var(--duration-fast), background var(--duration-fast);
+}
+
+.switch[aria-checked="true"] .switch-track {
+  background: var(--switch-track-on);
+}
+
+.switch[aria-checked="true"] .switch-thumb {
+  left: calc(var(--switch-width) - var(--switch-thumb) - (var(--switch-height) - var(--switch-thumb)) / 2);
+  background: var(--switch-thumb-on);
+}
+
+/* "On" / "Off" keeps a fixed width so the switch doesn't move. */
+.switch-text {
+  min-width: var(--switch-text-width);
+  text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-track,
+  .switch-thumb {
+    transition: none;
+  }
+}

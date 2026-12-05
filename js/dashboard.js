@@ -7,8 +7,10 @@
 //             unless the goal is 0; js/water-levels.js), Log level (the
 //             level sheet), Refill (logs a refill now, with an Undo toast)
 //             and Add ml (the sheet's amount form). The title links to Diet.
-//   Meals     today's count, "Last: Snack · 2h ago", today's feeling
-//             emojis in time order, Log meal. The body links to Diet.
+//   Meals     today's count, "Last: Snack · 2h ago", "2 of 3 in window"
+//             (today's meals with fast context, while the window flags are
+//             on; js/window-flags.js), today's feeling emojis in time
+//             order, Log meal. The body links to Diet.
 //   Workouts  "This week: 3 workouts · 2h 10m" (Mon-Sun, local calendar
 //             week), the last workout, Mon-Sun day dots, Log workout.
 //             The body links to Workouts.
@@ -28,7 +30,8 @@
 // (the "2h ago" texts).
 import { MEALS_CHANGED, listMealsInRange, listMealsNewestFirst, describeMeal } from './meals.js';
 import { WORKOUTS_CHANGED, listWorkoutsInRange, latestWorkout } from './workouts.js';
-import { FASTS_CHANGED } from './fasts.js';
+import { FASTS_CHANGED, listAllFasts, getMealWindowFlag, WINDOW_FLAG } from './fasts.js';
+import { windowFlagsShown, WINDOW_FLAGS_CHANGED } from './window-flags.js';
 import {
   WATER_CHANGED, getWaterGoal, getDailyBottle, waterDay, saveWater, deleteWater, formatMl, formatMlNumber,
 } from './water.js';
@@ -104,11 +107,19 @@ async function refillNow() {
 async function renderMeals(token) {
   const now = Date.now();
   const [start, end] = dayRange(dateKey(now));
-  const [today, [last]] = await Promise.all([
+  const [today, [last], fasts] = await Promise.all([
     listMealsInRange(start, end),
     listMealsNewestFirst({ limit: 1 }),
+    listAllFasts(),
   ]);
   if (token !== renderToken) return;
+
+  // "2 of 3 in window": today's meals that have fast context.
+  const settings = { showWindowFlags: windowFlagsShown() };
+  const flags = today.map((m) => getMealWindowFlag(m, fasts, settings)).filter(Boolean);
+  const inside = flags.filter((f) => f.flag === WINDOW_FLAG.INSIDE).length;
+  els.mealsWindow.hidden = flags.length === 0;
+  els.mealsWindow.textContent = flags.length ? `${inside} of ${flags.length} in window` : '';
 
   els.mealsCount.textContent = today.length ? `${plural(today.length, 'meal', 'meals')} today` : 'No meals yet today';
   els.mealsLast.hidden = !last;
@@ -253,6 +264,7 @@ export function initDashboard() {
     waterBottle: document.getElementById('widget-water-bottle'),
     mealsCount: document.getElementById('widget-meals-count'),
     mealsLast: document.getElementById('widget-meals-last'),
+    mealsWindow: document.getElementById('widget-meals-window'),
     mealsFeelings: document.getElementById('widget-meals-feelings'),
     workoutsWeek: document.getElementById('widget-workouts-week'),
     workoutsLast: document.getElementById('widget-workouts-last'),
@@ -274,7 +286,9 @@ export function initDashboard() {
   document.getElementById('widget-workouts-log').addEventListener('click', openNewWorkout);
   document.getElementById('widget-weight-log').addEventListener('click', openNewWeight);
 
-  for (const name of [MEALS_CHANGED, WORKOUTS_CHANGED, FASTS_CHANGED, WATER_CHANGED, WEIGHT_CHANGED, DAY_CHANGED]) {
+  for (const name of [
+    MEALS_CHANGED, WORKOUTS_CHANGED, FASTS_CHANGED, WATER_CHANGED, WEIGHT_CHANGED, DAY_CHANGED, WINDOW_FLAGS_CHANGED,
+  ]) {
     window.addEventListener(name, render);
   }
   window.addEventListener(SETTINGS_CHANGED, (event) => {

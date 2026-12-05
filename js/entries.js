@@ -27,12 +27,17 @@
 //   water        - meals: the bottle level logged with the meal as text,
 //                  "600 ml left (−200 ml)", or ''; cards show a "Water: …"
 //                  line, Home a "Water" fact
+//   windowFlag   - meals: 'during-fast', 'after-window' or null (inside the
+//                  window, no fast context, drink-only or flags off),
+//                  derived from all fasts on every list (js/window-flags.js)
 // Home's expanded row:
 //   label        - slot or type label ("Lunch", "Workout", "Fast")
 //   facts        - [{ term, value }] lines (duration, fast times…)
 //   note         - the full details text ('' if none)
 //
 // A source has: type, changeEvent (window event meaning "changed"),
+// optionally alsoOn (more events that change its entries; meals: fasts and
+// the window flag setting),
 // list(startMs, endMs) (entries with startMs <= at < endMs),
 // latestBefore(ms) (the latest `at` < ms, or null; list paging) and
 // open(id) (the edit sheet). A new entry type is one more object in
@@ -44,7 +49,10 @@
 import {
   describeMeal, listMealsInRange, latestMealBefore, slotLabel, MEALS_CHANGED,
 } from './meals.js';
-import { describeFast, listEndedFastsInRange, latestEndedFastBefore, FASTS_CHANGED } from './fasts.js';
+import {
+  describeFast, listEndedFastsInRange, latestEndedFastBefore, listAllFasts, FASTS_CHANGED,
+} from './fasts.js';
+import { shownFlag, WINDOW_FLAGS_CHANGED } from './window-flags.js';
 import { openMealForEdit } from './meal-sheet.js';
 import { openFastForEdit } from './fast-sheet.js';
 import {
@@ -79,8 +87,11 @@ const SOURCES = [
   {
     type: 'meal',
     changeEvent: MEALS_CHANGED,
+    alsoOn: [FASTS_CHANGED, WINDOW_FLAGS_CHANGED],
     async list(startMs, endMs) {
-      const [meals, water] = await Promise.all([listMealsInRange(startMs, endMs), listWaterInRange(startMs, endMs)]);
+      const [meals, water, fasts] = await Promise.all([
+        listMealsInRange(startMs, endMs), listWaterInRange(startMs, endMs), listAllFasts(),
+      ]);
       const linked = mealWaterTexts(water);
       return meals.map((m) => {
         const { title, slot, details, drink, drinkIsTitle } = describeMeal(m);
@@ -101,6 +112,7 @@ const SOURCES = [
           photoIsDrink: !mealThumb && Boolean(drinkThumb),
           drink: drink || drinkThumb ? { text: drink, thumbBlob: drinkThumb, isTitle: drinkIsTitle } : null,
           water: linked.get(m.id) ?? '',
+          windowFlag: shownFlag(m, fasts),
           label: slotLabel(m.slot),
           facts: [],
           note: details,
@@ -256,7 +268,7 @@ function sourcesFor(types) {
 
 // Window events that mean "entry data changed" for these types.
 export function changeEventsFor(types = null) {
-  return [...new Set(sourcesFor(types).map((s) => s.changeEvent))];
+  return [...new Set(sourcesFor(types).flatMap((s) => [s.changeEvent, ...(s.alsoOn ?? [])]))];
 }
 
 // Every entry change event (Home).

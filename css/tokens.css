@@ -40,6 +40,25 @@
   --fast-track: #475569;         /* lighter than --border, so an empty ring still reads on dark cards */
   --fast-glyph-size: 1.125rem;   /* glyph inside the 44px mini ring */
 
+  /* Meal eating window flags (js/window-flags.js). "During fast" uses the
+     fast tint; "After window" stays neutral. The glyph and the words carry
+     the meaning, the colour only repeats it. */
+  --flag-during-bg: var(--fast-soft);
+  --flag-during-text: var(--fast-text);
+  --flag-after-text: var(--text-muted);
+  --flag-glyph-size: 0.85rem;    /* glyph inside a flag chip */
+  --flag-marker-size: 1rem;      /* glyph alone on a collapsed Home row */
+
+  /* On/off switch (Settings) */
+  --switch-width: 2.75rem;
+  --switch-height: 1.5rem;
+  --switch-thumb: 1.125rem;
+  --switch-track-off: var(--border);
+  --switch-track-on: var(--accent);
+  --switch-thumb-off: var(--text-muted);
+  --switch-thumb-on: var(--on-accent);
+  --switch-text-width: 1.75em;  /* fits "Off" */
+
   /* Spacing scale */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
