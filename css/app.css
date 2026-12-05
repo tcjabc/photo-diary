@@ -616,7 +616,8 @@ textarea.input {
   margin-top: var(--space-3);
 }
 
-/* Drink (meal sheet): text field, then a thumbnail beside Replace/Remove. */
+/* Drink (meal sheet): toggles for the water bottle and a custom drink; the
+   custom drink is a text field, then a thumbnail beside Replace/Remove. */
 .drink-block {
   margin-bottom: var(--space-4);
 }
@@ -919,14 +920,135 @@ textarea.input {
   font-variant-numeric: tabular-nums;
 }
 
-.quick-add-name {
-  max-width: 100%;
+/* Water: the bottle and its level, then Log level over Refill / Add ml. */
+.water-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.water-figures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.water-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.water-actions > .primary {
+  width: 100%;
+}
+
+.water-actions .quick-add {
+  margin-top: 0;
+}
+
+/* --- Daily bottle graphic and level control (js/level-control.js) ---------------- */
+
+.bottle {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--bottle-width);
+  height: var(--bottle-height);
   overflow: hidden;
+  border: var(--bottle-border) solid var(--text-muted);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.bottle-sm {
+  width: var(--bottle-width-sm);
+  height: var(--bottle-height-sm);
+}
+
+.bottle-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--water);
+  transform: scaleY(0);
+  transform-origin: bottom center;
+  transition: transform var(--duration-ring) ease;
+}
+
+/* The cap: a short bar on top, so the shape reads as a bottle. */
+.bottle-neck {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: calc((100% - var(--bottle-cap-width)) / 2);
+  width: var(--bottle-cap-width);
+  height: var(--bottle-cap-height);
+  border-radius: 0 0 var(--radius-pill) var(--radius-pill);
+  background: var(--text-muted);
+}
+
+.level-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.level-readout {
+  flex: 1;
+  min-width: 0;
+}
+
+.level-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.level-input {
+  flex: none;
+  width: var(--input-ml);
+}
+
+.level-of {
   color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.level-change {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.level-range {
+  display: block;
+  width: 100%;
+  min-height: var(--tap-target);
+  margin: var(--space-3) 0 0;
+  accent-color: var(--water);
+}
+
+.level-chips {
+  margin-top: var(--space-1);
+}
+
+/* Water sheet: Refilled / Add ml instead under the time. */
+.water-alt {
+  margin: 0 0 var(--space-4);
+}
+
+/* Meal sheet drink: the two toggles, then the parts they show. */
+.drink-toggles {
+  margin-top: 0;
+}
+
+.drink-part {
+  margin-top: var(--space-3);
 }
 
 /* Meals: today's feelings in time order. */
@@ -1154,6 +1276,7 @@ textarea.input {
   .is-expanded > .widget-expand,
   .fast-chevron,
   .meter-fill,
+  .bottle-fill,
   .ring-progress {
     transition: none;
   }
@@ -1621,7 +1744,8 @@ textarea.input {
   list-style: none;
 }
 
-.bottle-row {
+.bottle-row,
+.daily-bottle-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);

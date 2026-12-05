@@ -13,7 +13,8 @@
 //   Several rows can be open.
 // - The panel shows the slot/type label, the facts (duration, fast times…),
 //   the feeling as "emoji word", a "Drink" line (text and a small thumbnail)
-//   for meals with a drink, the full details, the photo for photo meals and
+//   for meals with a drink, a "Water" line ("600 ml left (−200 ml)") for a
+//   bottle level logged with the meal, the full details, the photo for photo meals and
 //   an Edit button that opens the entry's edit sheet. A meal without a
 //   title shows its drink as the row title.
 // - Expanded rows are remembered only in memory while Home is showing (so
@@ -123,7 +124,8 @@ function timelineItem(entry) {
   // Words only (no emoji): "09:03, Chicken curry, Lunch, Satisfied".
   const label = entry.label === entry.title ? '' : entry.label;
   const drink = entry.drink && !entry.drink.isTitle && entry.drink.text ? `drink ${entry.drink.text}` : '';
-  row.setAttribute('aria-label', [time, entry.title, label, entry.feeling?.word, drink].filter(Boolean).join(', '));
+  const water = entry.water ? `water ${entry.water}` : '';
+  row.setAttribute('aria-label', [time, entry.title, label, entry.feeling?.word, drink, water].filter(Boolean).join(', '));
 
   const dot = span('timeline-dot');
   dot.setAttribute('aria-hidden', 'true');
@@ -170,6 +172,7 @@ function panelContent(entry, key) {
   const facts = [...entry.facts];
   if (entry.feeling) facts.push({ term: 'Feeling', feeling: entry.feeling });
   if (entry.drink) facts.push({ term: 'Drink', drink: entry.drink });
+  if (entry.water) facts.push({ term: 'Water', value: entry.water });
   if (facts.length) {
     const dl = document.createElement('dl');
     dl.className = 'entry-facts';

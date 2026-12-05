@@ -66,8 +66,8 @@ const SKIP_INVALID = {
   [STORES.water]: {
     valid: isValidWaterRecord,
     note: (n) => (n === 1
-      ? "1 water entry has an invalid time or amount and won't be imported."
-      : `${n} water entries have an invalid time or amount and won't be imported.`),
+      ? "1 water entry has an invalid time, kind, amount or level and won't be imported."
+      : `${n} water entries have an invalid time, kind, amount or level and won't be imported.`),
   },
   [STORES.weighIns]: {
     valid: isValidWeighInRecord,

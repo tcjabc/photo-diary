@@ -15,11 +15,12 @@ export const DEFAULTS = Object.freeze({
   theme: null,              // 'light' | 'dark' | null (follow the system)
   protocol: '16:8',         // default for the next fast: '16:8' | '18:6' | '20:4' | 'custom'
   customFastHours: 24,      // whole hours 1-48, used when protocol is 'custom'
-  waterBottles: Object.freeze([ // quick-add sizes: 1-8 of { name (may be ''), ml 50-5000 }
+  waterBottles: Object.freeze([ // quick amounts in the water sheet's "Add ml" form: 1-8 of { name (may be ''), ml 50-5000 }
     Object.freeze({ name: 'Glass', ml: 250 }),
     Object.freeze({ name: 'Bottle', ml: 500 }),
   ]),
   waterGoalMl: 2000,        // daily water goal in ml; 0 = no goal
+  dailyBottle: Object.freeze({ name: 'Daily bottle', capacityMl: 1000 }), // the bottle whose level is logged (100-5000 ml)
   lastBackupAt: null,       // ms timestamp of the last successful backup
                             // (share resolved, or fallback download tapped)
   backupBannerSnoozedUntil: null, // ms; Home backup reminder hidden until then

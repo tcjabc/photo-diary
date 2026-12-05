@@ -137,6 +137,15 @@
   --chevron-size: 1.25rem;
   --chevron-open-rotate: 180deg; /* expanded Fast widget */
   --duration-expand: var(--duration-ring);
+  /* Daily water bottle (js/level-control.js, the Home water widget) */
+  --water: var(--accent);                 /* bottle fill */
+  --bottle-width: 3.25rem;                /* level control in the sheets */
+  --bottle-height: 5.5rem;
+  --bottle-width-sm: 1.75rem;             /* Home water widget */
+  --bottle-height-sm: 3rem;
+  --bottle-border: 2px;
+  --bottle-cap-width: 40%;
+  --bottle-cap-height: 0.3rem;
   --sparkline-width: 7.5rem;     /* Weight widget: 7-day average over 28 days */
   --sparkline-height: 2.5rem;    /* same 3:1 ratio as its viewBox (120 x 40) */
   --sparkline-stroke: 2;         /* SVG user units */

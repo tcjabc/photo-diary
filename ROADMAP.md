@@ -22,6 +22,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Home dashboard widgets: Fast (compact, expands to the full card), Water, Meals and Workouts (this week, Mon-Sun), refreshed on every change, on resume and at midnight
 - [x] Eating window in the Fast widget: phases Fasting (blue ring fills, counts up) / Eating window (amber ring drains, counts down) / Window closed / Not fasting, from one helper (`getFastPhase`); "N meals this window"
 - [x] Drink on meals: optional "What did you drink?" text and its own photo; shown in Home rows and Diet cards; in backups as `photos/<id>-drink.jpg`
+- [x] Water by bottle level: a daily bottle (name, capacity) whose level you log; intake derived per day (assumed refills flagged); Refill with Undo; "Add ml" kept for other drinks; meals can log the bottle level ("Water bottle") and/or a custom drink; Diet rows "Level 600 ml (−400 ml)"; levels in backups
 
 ## v2
 - [x] Weight entry + 7-day rolling average: weight sheet (kg, comma accepted, Undo), Home Weight widget (7-day average, change vs last week, sparkline), per-day weight rows in Diet, weigh-ins in backups (DB version 3)
@@ -56,6 +57,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Water: record `{ id, takenAt, ml (integer 1-5000) }` in a new `water` store (DB version 2, the first version bump); quick-add saves at once with Undo; bottle sizes (1-8, 50-5000 ml) and the daily goal (0 = none) are settings and in the backup allowlist; water isn't shown entry by entry on Home, and Diet shows one collapsible row per day
 - Home dashboard: fixed widget order (Fast, Water + Meals side by side, Workouts), no customisation; weeks run Monday to Sunday on the local calendar
 - Eating window: derived, never stored; opens when the most recent fast ends and lasts 24 h minus that fast's target (16:8 -> 8 h; a target of 24 h or more has no window); "Window closed" shows for 24 h after it ends, then "Not fasting"
+- Water levels: records gain optional `kind` ('amount' default, 'level', 'refill'), `levelMl`, `capacityMl`, `mealId`, `createdAt` (no DB version bump); intake is derived, never stored; each day starts with the bottle full; a higher level without a refill is an assumed refill (capacity minus level); a reading on a bottle of another size starts from full; `dailyBottle` is in the backup allowlist; old amount records count as before
 - Drink: a meal field (`drink`, max 120 characters, plus `drinkPhotoBlob`/`drinkThumbBlob`), not a separate entry type, and not counted as water; a meal can be just a drink
 - Weight: record `{ id, takenAt, kg (20-400, 1 decimal) }` in the existing `weighIns` store (DB version 3 adds its `takenAt` index); kg only; each day counts once (its last reading); the headline is the 7-day average (needs 2+ days), never a single reading; change = vs the average 7 days earlier; not in the Home timeline, one row per day in Diet
 - Versioning: one `APP_VERSION` (`YYYY.MM.DD-N`) in `js/version.js`, shared by the page and the service worker; updates wait for a tap instead of auto-activating

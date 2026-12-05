@@ -1,18 +1,30 @@
-// Water data: validation, totals, bottle sizes, the daily goal and
-// IndexedDB access. No DOM; js/water-sheet.js, js/water-settings.js and the
-// Home water widget (js/dashboard.js) own the UI.
+// Water data: validation, derived totals, the daily bottle, quick amounts,
+// the daily goal and IndexedDB access. No DOM; js/water-sheet.js,
+// js/water-settings.js, js/level-control.js and the Home water widget
+// (js/dashboard.js) own the UI. The intake maths is js/water-levels.js.
 //
-// Record: { id, takenAt (epoch ms), ml (integer 1-5000) }, store `water`
-// (DB version 2, index takenAt).
+// Record (store `water`, DB version 2, index takenAt):
+//   { id, takenAt (epoch ms), kind?, ml?, levelMl?, capacityMl?, mealId?, createdAt? }
+//   kind 'amount' or missing  { ml integer 1-5000 } (every record from
+//                             before bottle levels: still valid as is)
+//   kind 'level'              { levelMl integer 0..capacity }
+//   kind 'refill'             no amount: the bottle is full again
+//   capacityMl  the bottle size when a level/refill was logged (100-5000)
+//   mealId      a meal this level was logged with (js/meal-sheet.js)
+//   createdAt   when the record was first saved (orders same-time records)
 //
 // Every successful save or delete dispatches WATER_CHANGED on window
-// (detail { action: 'save'|'delete'|'import', id }).
+// (detail { action: 'save'|'delete'|'import'|'unlink', id }).
 //
-// Settings: waterBottles (1-8 of { name, ml 50-5000 }, the quick-add sizes)
-// and waterGoalMl (integer, 0 = no goal). getBottles()/getWaterGoal() never
-// return an invalid value: a broken setting falls back to the default.
+// Settings: dailyBottle ({ name, capacityMl 100-5000 }, the bottle whose
+// level is logged), waterBottles (1-8 of { name, ml 50-5000 }, the quick
+// amounts in the "Add ml" form) and waterGoalMl (integer, 0 = no goal).
+// The getters never return an invalid value: a broken setting falls back
+// to the default.
 import { STORES, get, put, remove, getAllByIndex, getPageByIndex } from './db.js';
 import { getSetting, DEFAULTS } from './settings.js';
+import { deriveDay, deriveWater, waterKind, KIND_LEVEL, KIND_REFILL } from './water-levels.js';
+import { dateKey, dayRange } from './time.js';
 
 export const WATER_CHANGED = 'water-changed';
 
@@ -30,16 +42,36 @@ export const BOTTLE_NAME_MAX = 20;
 
 export const GOAL_MAX = 10000;
 
+export const CAPACITY_MIN = 100;
+export const CAPACITY_MAX = 5000;
+export const LEVEL_MAX = 5000;     // any bottle (restore check); saves also check the capacity
+export const LEVEL_STEP = 10;      // slider and chip steps
+export const DAILY_BOTTLE_NAME_MAX = 20;
+
 export function isValidMl(ml) {
   return Number.isInteger(ml) && ml >= ML_MIN && ml <= ML_MAX;
 }
 
-// Restore check (and a guard on save).
+export function isValidCapacity(ml) {
+  return Number.isInteger(ml) && ml >= CAPACITY_MIN && ml <= CAPACITY_MAX;
+}
+
+export function isValidLevel(ml) {
+  return Number.isInteger(ml) && ml >= 0 && ml <= LEVEL_MAX;
+}
+
+// Restore check (and a guard on save). Records without `kind` are amounts.
 export function isValidWaterRecord(r) {
-  return r !== null && typeof r === 'object' && !Array.isArray(r)
-    && typeof r.id === 'string' && r.id !== ''
-    && Number.isFinite(r.takenAt)
-    && isValidMl(r.ml);
+  if (r === null || typeof r !== 'object' || Array.isArray(r)) return false;
+  if (typeof r.id !== 'string' || r.id === '' || !Number.isFinite(r.takenAt)) return false;
+  if (r.kind !== undefined && !['amount', KIND_LEVEL, KIND_REFILL].includes(r.kind)) return false;
+  if (r.mealId !== undefined && (typeof r.mealId !== 'string' || r.mealId === '')) return false;
+  if (r.capacityMl !== undefined && !isValidCapacity(r.capacityMl)) return false;
+  if (r.createdAt !== undefined && !Number.isFinite(r.createdAt)) return false;
+  const kind = waterKind(r);
+  if (kind === KIND_LEVEL) return isValidLevel(r.levelMl);
+  if (kind === KIND_REFILL) return true;
+  return isValidMl(r.ml);
 }
 
 // "1,250 ml". Fixed comma grouping on every device, like the fixed 24-hour
@@ -56,6 +88,19 @@ export function formatMlNumber(ml) {
 }
 
 // --- Settings -----------------------------------------------------------------------
+
+export function isValidDailyBottle(b) {
+  return b !== null && typeof b === 'object'
+    && typeof b.name === 'string' && b.name.trim().length <= DAILY_BOTTLE_NAME_MAX
+    && isValidCapacity(b.capacityMl);
+}
+
+// The bottle whose level is logged: { name (never empty), capacityMl }.
+export function getDailyBottle() {
+  const stored = getSetting('dailyBottle');
+  const b = isValidDailyBottle(stored) ? stored : DEFAULTS.dailyBottle;
+  return { name: b.name.trim() || DEFAULTS.dailyBottle.name, capacityMl: b.capacityMl };
+}
 
 export function isValidBottle(b) {
   return b !== null && typeof b === 'object'
@@ -106,10 +151,71 @@ export function listWaterInRange(startMs, endMs) {
   return getAllByIndex(STORES.water, 'takenAt', IDBKeyRange.bound(startMs, endMs, false, true));
 }
 
-// Total ml with startMs <= takenAt < endMs.
+// Derived intake (ml) with startMs <= takenAt < endMs. Ranges are whole
+// local days (each day starts with a full bottle, see js/water-levels.js).
 export async function waterTotal(startMs, endMs) {
   const records = await listWaterInRange(startMs, endMs);
-  return records.reduce((sum, r) => sum + r.ml, 0);
+  const { days } = deriveWater(records, getDailyBottle().capacityMl);
+  let total = 0;
+  for (const day of days.values()) total += day.total;
+  return total;
+}
+
+// The local day containing `ms`: { records, total, level (ml left; the
+// capacity while full), capacityMl, byId }.
+export async function waterDay(ms = Date.now()) {
+  const [start, end] = dayRange(dateKey(ms));
+  const records = await listWaterInRange(start, end);
+  const { capacityMl } = getDailyBottle();
+  const day = deriveDay(records, capacityMl);
+  return { records, total: day.total, level: currentLevel(day, capacityMl), capacityMl, byId: day.byId };
+}
+
+// What a level reading would mean at `takenAt` among that day's records
+// (the live "−200 ml since last log" line). `id` is the record being edited
+// (left out of the day and replaced by the candidate). Resolves with the
+// candidate's info from deriveDay (consumed, assumedRefill, sinceFull…),
+// and `levelBefore` = the bottle level just before it.
+export async function levelPreview({ takenAt, levelMl, capacityMl, id = null, createdAt = Date.now() }) {
+  const [start, end] = dayRange(dateKey(takenAt));
+  const records = (await listWaterInRange(start, end)).filter((r) => r.id !== id);
+  const candidate = { id: id ?? '\u0000candidate', takenAt, kind: KIND_LEVEL, levelMl, capacityMl, createdAt };
+  return deriveDay([...records, candidate], capacityMl).byId.get(candidate.id);
+}
+
+// The bottle level just before `takenAt` that day (capacity while full):
+// the starting value of a new level reading.
+export async function levelAt(takenAt) {
+  const [start] = dayRange(dateKey(takenAt));
+  const records = (await listWaterInRange(start, takenAt + 1));
+  const { capacityMl } = getDailyBottle();
+  return currentLevel(deriveDay(records, capacityMl), capacityMl);
+}
+
+// The level to show for a derived day with the bottle now set to
+// `capacityMl`: full after a refill (or nothing yet), and full when the
+// last reading was on a bottle of another size.
+function currentLevel(day, capacityMl) {
+  return day.full || day.capacityMl !== capacityMl ? capacityMl : day.level;
+}
+
+// --- Meal links ---------------------------------------------------------------------
+
+// The level record logged with a meal, or null. Linked records always sit
+// at the meal's takenAt, so only that day is searched (no mealId index).
+export async function findMealWater(mealId, takenAt) {
+  const [start, end] = dayRange(dateKey(takenAt));
+  const records = await listWaterInRange(start, end);
+  return records.find((r) => r.mealId === mealId) ?? null;
+}
+
+// Keeps the record but drops its link (the meal was deleted).
+export async function unlinkMealWater(mealId, takenAt) {
+  const record = await findMealWater(mealId, takenAt);
+  if (!record) return;
+  const { mealId: _gone, ...rest } = record;
+  await put(STORES.water, rest);
+  notifyWaterChanged({ action: 'unlink', id: record.id });
 }
 
 // takenAt of the latest record with takenAt < ms, or null (list paging).

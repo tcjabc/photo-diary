@@ -29,7 +29,7 @@ export const BACKUP_FORMAT_VERSION = 1;
 // The only settings that go into a backup. Never add secrets (AI key,
 // endpoint) here.
 export const BACKUP_SETTINGS_KEYS = Object.freeze([
-  'theme', 'protocol', 'customFastHours', 'waterBottles', 'waterGoalMl',
+  'theme', 'protocol', 'customFastHours', 'waterBottles', 'waterGoalMl', 'dailyBottle',
 ]);
 
 // Stores other than meals: small records, no blobs.

@@ -2,11 +2,11 @@
 // widget above them is js/fast-card.js). Fixed order, no customisation.
 // The widget skeletons are in index.html; this module fills them.
 //
-//   Water     today's total vs the goal ("1,250 / 2,000 ml", a bar unless
-//             the goal is 0) and quick-add buttons, one per bottle size
-//             plus "Other" (the water sheet). A quick-add saves at once and
-//             shows a toast with Undo (deletes that record). The title
-//             links to Diet.
+//   Water     the daily bottle's fill and "600 ml left in Daily bottle",
+//             today's derived intake vs the goal ("1,250 / 2,000 ml", a bar
+//             unless the goal is 0; js/water-levels.js), Log level (the
+//             level sheet), Refill (logs a refill now, with an Undo toast)
+//             and Add ml (the sheet's amount form). The title links to Diet.
 //   Meals     today's count, "Last: Snack · 2h ago", today's feeling
 //             emojis in time order, Log meal. The body links to Diet.
 //   Workouts  "This week: 3 workouts · 2h 10m" (Mon-Sun, local calendar
@@ -22,7 +22,7 @@
 // never logs anything.
 //
 // Re-renders while Home is showing: on entering Home, on any meal,
-// workout, fast, water or weight change, on water settings changes, on resume
+// workout, fast, water or weight change, on daily bottle or goal changes, on resume
 // (visibilitychange, pageshow), when the date rolls over (DAY_CHANGED from
 // js/day-watch.js, so "today" and "this week" move on) and once a minute
 // (the "2h ago" texts).
@@ -30,12 +30,13 @@ import { MEALS_CHANGED, listMealsInRange, listMealsNewestFirst, describeMeal } f
 import { WORKOUTS_CHANGED, listWorkoutsInRange, latestWorkout } from './workouts.js';
 import { FASTS_CHANGED } from './fasts.js';
 import {
-  WATER_CHANGED, getBottles, getWaterGoal, waterTotal, saveWater, deleteWater, formatMl, formatMlNumber,
+  WATER_CHANGED, getWaterGoal, getDailyBottle, waterDay, saveWater, deleteWater, formatMl, formatMlNumber,
 } from './water.js';
+import { setBottleFill } from './level-control.js';
 import { feelingStep } from './feelings.js';
 import { openNewMeal } from './meal-sheet.js';
 import { openNewWorkout } from './workout-sheet.js';
-import { openNewWater } from './water-sheet.js';
+import { openNewWater, openNewWaterAmount } from './water-sheet.js';
 import {
   WEIGHT_CHANGED, weightTrend, trendRange, listWeighInsInRange, latestWeighIn, formatKg, formatKgChange,
 } from './weight.js';
@@ -54,7 +55,6 @@ let els = null;
 let active = false;
 let renderToken = 0;
 let minuteTimer = null;
-let quickSignature = '';
 
 function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many}`;
@@ -63,68 +63,39 @@ function plural(n, one, many) {
 // --- Water --------------------------------------------------------------------------
 
 async function renderWater(token) {
-  const [start, end] = dayRange(dateKey(Date.now()));
-  const total = await waterTotal(start, end);
+  const day = await waterDay(Date.now());
   if (token !== renderToken) return;
   const goal = getWaterGoal();
+  const bottle = getDailyBottle();
 
   els.waterTotal.textContent = goal
-    ? `${formatMlNumber(total)} / ${formatMl(goal)}`
-    : formatMl(total);
+    ? `${formatMlNumber(day.total)} / ${formatMl(goal)}`
+    : formatMl(day.total);
+  els.waterLevel.textContent = `${formatMl(day.level)} left in ${bottle.name}`;
+  setBottleFill(els.waterBottle, day.level / day.capacityMl);
   els.waterMeter.hidden = !goal;
   if (goal) {
-    const fraction = Math.min(1, total / goal);
+    const fraction = Math.min(1, day.total / goal);
     els.waterFill.style.transform = `scaleX(${fraction})`;
-    els.waterMeter.classList.toggle('is-complete', total >= goal);
+    els.waterMeter.classList.toggle('is-complete', day.total >= goal);
     els.waterMeter.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
-    els.waterMeter.setAttribute('aria-valuetext', `${formatMl(total)} of ${formatMl(goal)}`);
+    els.waterMeter.setAttribute('aria-valuetext', `${formatMl(day.total)} of ${formatMl(goal)}`);
   }
-
-  // Rebuilt only when the sizes change, so a quick second tap never lands
-  // on a button that was just replaced.
-  const bottles = getBottles();
-  const signature = JSON.stringify(bottles);
-  if (signature === quickSignature) return;
-  quickSignature = signature;
-  const buttons = bottles.map((b) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'quick-add-button';
-    btn.dataset.ml = String(b.ml);
-    const amount = document.createElement('span');
-    amount.className = 'quick-add-amount';
-    amount.textContent = `+${formatMl(b.ml)}`;
-    btn.append(amount);
-    if (b.name) {
-      const name = document.createElement('span');
-      name.className = 'quick-add-name';
-      name.textContent = b.name;
-      btn.append(name);
-    }
-    btn.setAttribute('aria-label', `Add ${formatMl(b.ml)}${b.name ? `, ${b.name}` : ''}`);
-    return btn;
-  });
-  const other = document.createElement('button');
-  other.type = 'button';
-  other.className = 'quick-add-button';
-  other.dataset.other = '';
-  other.textContent = 'Other';
-  other.setAttribute('aria-label', 'Add another amount');
-  els.waterQuick.replaceChildren(...buttons, other);
 }
 
-async function quickAdd(ml) {
-  const id = newId();
+// The widget's Refill: logs a refill now, with Undo.
+async function refillNow() {
+  const record = { id: newId(), takenAt: Date.now(), createdAt: Date.now(), kind: 'refill', capacityMl: getDailyBottle().capacityMl };
   try {
-    await saveWater({ id, takenAt: Date.now(), ml }); // dispatches WATER_CHANGED
+    await saveWater(record); // dispatches WATER_CHANGED
   } catch (err) {
-    console.warn('Water quick-add failed:', err);
-    showToast(err?.name === 'QuotaExceededError' ? 'Storage is full, so the water was not saved.' : "Couldn't add the water. Try again.");
+    console.warn('Refill failed:', err);
+    showToast(err?.name === 'QuotaExceededError' ? 'Storage is full, so the refill was not saved.' : "Couldn't log the refill. Try again.");
     return;
   }
-  showUndoToast(`Added ${formatMl(ml)}`, {
-    undo: () => deleteWater(id),
-    undoneMessage: `Removed ${formatMl(ml)}`,
+  showUndoToast(`Refilled ${getDailyBottle().name}`, {
+    undo: () => deleteWater(record.id),
+    undoneMessage: 'Removed the refill',
   });
 }
 
@@ -278,7 +249,8 @@ export function initDashboard() {
     waterTotal: document.getElementById('widget-water-total'),
     waterMeter: document.getElementById('widget-water-meter'),
     waterFill: document.querySelector('#widget-water-meter .meter-fill'),
-    waterQuick: document.getElementById('widget-water-quick'),
+    waterLevel: document.getElementById('widget-water-level'),
+    waterBottle: document.getElementById('widget-water-bottle'),
     mealsCount: document.getElementById('widget-meals-count'),
     mealsLast: document.getElementById('widget-meals-last'),
     mealsFeelings: document.getElementById('widget-meals-feelings'),
@@ -295,12 +267,9 @@ export function initDashboard() {
   };
   if (!els.waterTotal) return;
 
-  els.waterQuick.addEventListener('click', (event) => {
-    const btn = event.target.closest('button');
-    if (!btn) return;
-    if ('other' in btn.dataset) openNewWater();
-    else quickAdd(Number(btn.dataset.ml));
-  });
+  document.getElementById('widget-water-log').addEventListener('click', openNewWater);
+  document.getElementById('widget-water-refill').addEventListener('click', refillNow);
+  document.getElementById('widget-water-add').addEventListener('click', openNewWaterAmount);
   document.getElementById('widget-meals-log').addEventListener('click', openNewMeal);
   document.getElementById('widget-workouts-log').addEventListener('click', openNewWorkout);
   document.getElementById('widget-weight-log').addEventListener('click', openNewWeight);
@@ -310,7 +279,7 @@ export function initDashboard() {
   }
   window.addEventListener(SETTINGS_CHANGED, (event) => {
     const key = event.detail?.key;
-    if (key === 'waterBottles' || key === 'waterGoalMl') render();
+    if (key === 'dailyBottle' || key === 'waterGoalMl') render();
   });
   const onResume = () => {
     startMinuteTimer();

@@ -11,11 +11,14 @@
 //   drink    - { text, thumb } (optional): a "🥤 text" line; thumb adds an
 //              empty <img class="entry-drink-thumb"> for the caller to fill
 //              (lazily, see js/day-list.js)
+//   water    - text (optional): a "💧 Water: 600 ml left (−200 ml)" line for
+//              the bottle level logged with a meal
 // Plain DOM, no data access; callers decide what goes in each part.
 export const DRINK_EMOJI = '🥤';
+export const WATER_EMOJI = '💧';
 
 export function entryText({
-  title, kind = '', meta = '', chip = null, chips = null, feeling = null, details = '', drink = null,
+  title, kind = '', meta = '', chip = null, chips = null, feeling = null, details = '', drink = null, water = '',
 }) {
   const labels = (chips ?? [chip]).filter(Boolean);
   const root = document.createElement('span');
@@ -70,6 +73,19 @@ export function entryText({
     root.append(drinkEl);
   }
 
+  if (water) {
+    const waterEl = document.createElement('span');
+    waterEl.className = 'entry-drink';
+    const drop = document.createElement('span');
+    drop.setAttribute('aria-hidden', 'true');
+    drop.textContent = WATER_EMOJI;
+    const text = document.createElement('span');
+    text.className = 'entry-drink-text';
+    text.textContent = `Water: ${water}`;
+    waterEl.append(drop, text);
+    root.append(waterEl);
+  }
+
   if (details) {
     const detailsEl = document.createElement('span');
     detailsEl.className = 'entry-details';
@@ -94,7 +110,8 @@ export function feelingChip(feeling) {
 // <meta> · <time> · <chips> · <feeling word>" (words, no emoji).
 export function entryLabel(entry, { meta = entry.meta, time = '' } = {}) {
   const drink = entry.drink && !entry.drink.isTitle && entry.drink.text ? `drink ${entry.drink.text}` : '';
-  const parts = joinMeta(entry.kind, meta, time, ...(entry.chips ?? []), entry.feeling?.word, drink);
+  const water = entry.water ? `water ${entry.water}` : '';
+  const parts = joinMeta(entry.kind, meta, time, ...(entry.chips ?? []), entry.feeling?.word, drink, water);
   const photos = [entry.thumbBlob && !entry.photoIsDrink && 'photo', entry.drink?.thumbBlob && 'drink photo'].filter(Boolean);
   return `Edit ${entry.title}${parts ? `, ${parts}` : ''}${photos.length ? `, with ${photos.join(' and ')}` : ''}`;
 }

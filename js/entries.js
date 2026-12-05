@@ -24,6 +24,9 @@
 //   drink        - meals: { text, thumbBlob, isTitle } or null; cards show
 //                  a "🥤 text" line (plus a small drink thumb when the card
 //                  image is the meal photo), Home a "Drink" fact
+//   water        - meals: the bottle level logged with the meal as text,
+//                  "600 ml left (−200 ml)", or ''; cards show a "Water: …"
+//                  line, Home a "Water" fact
 // Home's expanded row:
 //   label        - slot or type label ("Lunch", "Workout", "Fast")
 //   facts        - [{ term, value }] lines (duration, fast times…)
@@ -49,8 +52,9 @@ import {
 } from './workouts.js';
 import { openWorkoutForEdit } from './workout-sheet.js';
 import {
-  listWaterInRange, latestWaterBefore, formatMl, WATER_CHANGED,
+  listWaterInRange, latestWaterBefore, formatMl, getDailyBottle, WATER_CHANGED,
 } from './water.js';
+import { deriveWater, waterRecordTitle, levelChangeShort } from './water-levels.js';
 import { openWaterForEdit } from './water-sheet.js';
 import {
   listWeighInsInRange, latestWeighInBefore, formatKg, WEIGHT_CHANGED,
@@ -60,12 +64,24 @@ import { feelingStep } from './feelings.js';
 import { joinMeta } from './entry-text.js';
 import { formatTime, formatDayTime } from './time.js';
 
+// mealId -> "600 ml left (−200 ml)" for level records logged with a meal.
+function mealWaterTexts(records) {
+  const linked = records.filter((r) => r.mealId);
+  if (!linked.length) return new Map();
+  const { byId } = deriveWater(records, getDailyBottle().capacityMl);
+  return new Map(linked.map((r) => {
+    const info = byId.get(r.id);
+    return [r.mealId, `${formatMl(info?.level ?? r.levelMl ?? 0)} left ${levelChangeShort(info)}`.trim()];
+  }));
+}
+
 const SOURCES = [
   {
     type: 'meal',
     changeEvent: MEALS_CHANGED,
     async list(startMs, endMs) {
-      const meals = await listMealsInRange(startMs, endMs);
+      const [meals, water] = await Promise.all([listMealsInRange(startMs, endMs), listWaterInRange(startMs, endMs)]);
+      const linked = mealWaterTexts(water);
       return meals.map((m) => {
         const { title, slot, details, drink, drinkIsTitle } = describeMeal(m);
         const mealThumb = m.thumbBlob ?? m.photoBlob ?? null;
@@ -84,6 +100,7 @@ const SOURCES = [
           thumbBlob: mealThumb ?? drinkThumb,
           photoIsDrink: !mealThumb && Boolean(drinkThumb),
           drink: drink || drinkThumb ? { text: drink, thumbBlob: drinkThumb, isTitle: drinkIsTitle } : null,
+          water: linked.get(m.id) ?? '',
           label: slotLabel(m.slot),
           facts: [],
           note: details,
@@ -165,16 +182,19 @@ const SOURCES = [
     changeEvent: WATER_CHANGED,
     rollup: {
       label: 'Water',
-      value: (entries) => formatMl(entries.reduce((sum, e) => sum + e.ml, 0)),
+      // The day's derived intake (js/water-levels.js).
+      value: (entries) => formatMl(entries.reduce((sum, e) => sum + e.consumed, 0)),
     },
+    // Ranges are whole days (each day is derived on its own).
     async list(startMs, endMs) {
       const records = await listWaterInRange(startMs, endMs);
+      const { byId } = deriveWater(records, getDailyBottle().capacityMl);
       return records.map((r) => ({
         type: 'water',
         id: r.id,
         at: r.takenAt,
-        ml: r.ml,
-        title: formatMl(r.ml),
+        consumed: byId.get(r.id)?.consumed ?? 0,
+        title: waterRecordTitle(r, byId.get(r.id)) + (r.mealId ? ' · with meal' : ''),
         kind: 'Water',
         meta: '',
         metaWithTime: formatTime(r.takenAt),

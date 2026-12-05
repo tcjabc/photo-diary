@@ -225,7 +225,7 @@ export function initDayList({
     const d = entry.drink;
     const drinkThumb = d?.thumbBlob && !entry.photoIsDrink ? d.thumbBlob : null;
     const drink = d ? { text: d.isTitle ? '' : d.text, thumb: Boolean(drinkThumb) } : null;
-    const text = entryText({ ...shown, meta, drink });
+    const text = entryText({ ...shown, meta, drink, water: entry.water ?? '' });
     const thumbImg = text.querySelector('.entry-drink-thumb');
     if (thumbImg) thumbs.observe(thumbImg, drinkThumb);
     card.append(text);
