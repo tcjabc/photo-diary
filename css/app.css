@@ -1988,6 +1988,11 @@ textarea.input {
   margin-top: var(--space-4);
 }
 
+/* Help line under Export CSV, inside the button column. */
+.backup-help {
+  margin: 0;
+}
+
 .backup-message {
   margin: 0;
   overflow-wrap: anywhere;

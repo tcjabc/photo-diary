@@ -29,6 +29,7 @@ const APP_SHELL = [
   './js/backup.js',
   './js/backup-reminder.js',
   './js/backup-ui.js',
+  './js/csv-export.js',
   './js/dashboard.js',
   './js/day-list.js',
   './js/day-watch.js',
