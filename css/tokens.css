@@ -38,6 +38,16 @@
   --eat-text: #fbbf24;
   --eat-soft: rgb(251 191 36 / 0.14);
   --fast-track: #475569;         /* lighter than --border, so an empty ring still reads on dark cards */
+  /* "Window closed": the empty ring is a dashed track in --ring-empty
+     (>= 3:1 on --bg-elevated in both themes; the plain track can't be,
+     or the arc would lose contrast against it). It follows the theme
+     through --text-muted. Dash + gap divide the track circle (r 108,
+     circumference 678.584 user units, js/ring.js) evenly, so there's no
+     seam: 24 dashes on the expanded ring, 12 on the 44px mini ring so the
+     gaps stay visible there. */
+  --ring-empty: var(--text-muted);
+  --ring-empty-dash: 18.8496 9.4248;       /* 24 x (2:1) */
+  --ring-empty-dash-mini: 37.6991 18.8496; /* 12 x (2:1) */
   --fast-glyph-size: 1.125rem;   /* glyph inside the 44px mini ring */
 
   /* Meal eating window flags (js/window-flags.js). "During fast" uses the

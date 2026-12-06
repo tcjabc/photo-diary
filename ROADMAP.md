@@ -29,6 +29,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Weekly review (`#review`): Mon-Sun cards for fasting, eating, workouts, water and weight, week navigation, a Home widget with a Monday "Review last week" nudge
 - [x] Weekly adjustment rule: one rule per week (140 characters, examples), "Did you follow it?" Yes / Partly / No, rules in backups
 - [x] Eating window flags on meals: "During fast" / "After window" chips on Home rows, Diet cards and the meal sheet, derived from the fasts (`getMealWindowFlag`); drink-only meals never flagged; "2 of 3 in window" on the Meals widget; a Settings switch to hide them
+- [x] Empty ring contrast (closed phase, --ring-empty)
 
 ## Later
 - [ ] AI check (off by default, user's own endpoint/key, per-entry analyze, editable estimate text)

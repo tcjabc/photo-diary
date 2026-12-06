@@ -1346,6 +1346,25 @@ textarea.input {
   --ring-progress: var(--eat);
 }
 
+/* Window closed: the empty ring is a dashed track at >= 3:1, so it doesn't
+   vanish into the card; the other phases keep the plain --fast-track.
+   Static: no transition. */
+.ring[data-phase="closed"] .ring-track {
+  stroke: var(--ring-empty);
+  stroke-dasharray: var(--ring-empty-dash);
+  stroke-linecap: butt;
+}
+
+.ring-mini[data-phase="closed"] .ring-track {
+  stroke-dasharray: var(--ring-empty-dash-mini);
+}
+
+/* The closed ring is always empty, but a fraction-0 arc still paints its
+   round cap as a dot at 12 o'clock; hide it. */
+.ring[data-phase="closed"] .ring-progress {
+  visibility: hidden;
+}
+
 .home-fast .fast-body .placeholder {
   margin: 0;
   text-align: left;
