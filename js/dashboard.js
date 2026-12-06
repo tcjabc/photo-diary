@@ -21,16 +21,20 @@
 //             Diet.
 //   Review    this week's rule ("Rule: …", or "Set a rule for this week")
 //             and a one-line headline ("This week: 3 of 4 fasts
-//             completed"); the whole widget links to #review. On Mondays,
-//             when last week had data and this week has no rule, it reads
-//             "Review last week" and links to #review/<last Monday>. No
-//             badge, no notification (js/review.js).
+//             completed"); the whole widget links to #review. On any day
+//             of the week, while this week has no rule, last week had data
+//             and the review hasn't shown last week yet (the
+//             reviewNudgeSeenWeek setting, js/review.js), it reads "Review
+//             last week" and links to #review/<last Monday>. Last week is
+//             only loaded when that nudge could show. No badge, no
+//             notification, no dismiss.
 //
 // Buttons sit outside the links, so a button never navigates and a link
 // never logs anything.
 //
 // Re-renders while Home is showing: on entering Home, on any meal,
-// workout, fast, water or weight change, on daily bottle or goal changes, on resume
+// workout, fast, water, weight or rule change, on daily bottle, goal or
+// review-seen (reviewNudgeSeenWeek) changes, on resume
 // (visibilitychange, pageshow), when the date rolls over (DAY_CHANGED from
 // js/day-watch.js, so "today" and "this week" move on) and once a minute
 // (the "2h ago" texts).
@@ -53,9 +57,9 @@ import { openNewWeight } from './weight-sheet.js';
 import { showToast, showUndoToast } from './toast.js';
 import { SETTINGS_CHANGED } from './settings.js';
 import { DAY_CHANGED } from './day-watch.js';
-import { loadWeek } from './review.js';
+import { loadWeek, isNudgeSeen, NUDGE_SEEN_SETTING } from './review.js';
 import { weekKey } from './review-metrics.js';
-import { RULES_CHANGED } from './rules.js';
+import { RULES_CHANGED, getRule } from './rules.js';
 import { newId } from './db.js';
 import {
   dateKey, dayRange, weekRange, weekDays, formatAgo, formatDuration, addDays,
@@ -150,14 +154,19 @@ async function renderReview(token) {
   const now = Date.now();
   const thisWeek = weekKey(now);
   const lastWeek = addDays(thisWeek, -7);
-  const isMonday = new Date(now).getDay() === 1;
-  const [current, previous] = await Promise.all([
-    loadWeek(thisWeek, now),
-    isMonday ? loadWeek(lastWeek, now) : null,
+  // Cheap checks first: this week's rule (one read) and the seen marker.
+  // Last week is only loaded when the nudge could show; the next week's
+  // rule is never needed here.
+  const [rule, current] = await Promise.all([
+    getRule(thisWeek),
+    loadWeek(thisWeek, now, { rules: false }),
   ]);
   if (token !== renderToken) return;
+  const couldNudge = !rule && !isNudgeSeen(lastWeek);
+  const previous = couldNudge ? await loadWeek(lastWeek, now, { rules: false }) : null;
+  if (token !== renderToken) return;
 
-  const nudge = isMonday && !current.rule && previous?.summary.hasData;
+  const nudge = couldNudge && previous?.summary.hasData;
   if (nudge) {
     els.reviewLink.setAttribute('href', `#review/${lastWeek}`);
     els.reviewRule.textContent = 'Review last week';
@@ -165,7 +174,7 @@ async function renderReview(token) {
     return;
   }
   els.reviewLink.setAttribute('href', '#review');
-  els.reviewRule.textContent = current.rule ? `Rule: ${current.rule.text}` : 'Set a rule for this week';
+  els.reviewRule.textContent = rule ? `Rule: ${rule.text}` : 'Set a rule for this week';
   els.reviewHeadline.textContent = current.summary.headline
     ? `This week: ${current.summary.headline}` : 'Nothing logged yet this week';
 }
@@ -332,7 +341,7 @@ export function initDashboard() {
   }
   window.addEventListener(SETTINGS_CHANGED, (event) => {
     const key = event.detail?.key;
-    if (key === 'dailyBottle' || key === 'waterGoalMl') render();
+    if (key === 'dailyBottle' || key === 'waterGoalMl' || key === NUDGE_SEEN_SETTING) render();
   });
   const onResume = () => {
     startMinuteTimer();

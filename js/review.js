@@ -17,6 +17,10 @@
 //   fill it, Save and Delete (with a confirm). See js/rules.js.
 // - Re-renders while showing on any entry, rule, window flag or water
 //   setting change, at midnight and on resume.
+// - Showing last week (the week before the current one) records it in the
+//   `reviewNudgeSeenWeek` setting, which ends the Home "Review last week"
+//   nudge (js/dashboard.js). Set when the view is entered or navigated to
+//   that week, not on every render; a new week needs no cleanup.
 import {
   weekKey, weekWindow, weekSummary,
 } from './review-metrics.js';
@@ -33,18 +37,36 @@ import {
 } from './water.js';
 import { listWeighInsInRange, formatKg, formatKgChange, WEIGHT_CHANGED } from './weight.js';
 import { windowFlagsShown, WINDOW_FLAGS_CHANGED } from './window-flags.js';
-import { SETTINGS_CHANGED } from './settings.js';
+import { SETTINGS_CHANGED, getSetting, setSetting } from './settings.js';
 import { DAY_CHANGED } from './day-watch.js';
 import { showToast } from './toast.js';
 import { addDays, dayRange, formatDuration } from './time.js';
 
 // --- Data -----------------------------------------------------------------------------
 
+// The setting that remembers which "last week" the review has shown.
+export const NUDGE_SEEN_SETTING = 'reviewNudgeSeenWeek';
+
+// True when the review has shown week `lastWeek` (the Monday key of the
+// week before the current one). A marker from an older week is not a match.
+export function isNudgeSeen(lastWeek) {
+  return getSetting(NUDGE_SEEN_SETTING) === lastWeek;
+}
+
+// Records that the review is showing week `key`, if that is last week.
+function markNudgeSeen(key) {
+  const lastWeek = addDays(weekKey(Date.now()), -7);
+  if (key !== lastWeek || isNudgeSeen(lastWeek)) return;
+  setSetting(NUDGE_SEEN_SETTING, lastWeek);
+}
+
 // Everything the review of week `key` needs: { summary, rule, nextRule }.
 // Weigh-ins are read from 14 days before the week (the 7-day averages at
 // its end and a week earlier); water from the day before the week (Monday's
-// carry-in); fasts are all read (window flags).
-export async function loadWeek(key, now = Date.now()) {
+// carry-in); fasts are all read (window flags). With `rules: false` the
+// week's rule and the next week's rule aren't read (both null): the Home
+// widget reads this week's rule itself.
+export async function loadWeek(key, now = Date.now(), { rules = true } = {}) {
   const week = weekWindow(key, now);
   const [weightStart] = dayRange(addDays(key, -14));
   const [waterStart] = dayRange(addDays(key, -1));
@@ -54,8 +76,8 @@ export async function loadWeek(key, now = Date.now()) {
     listWorkoutsInRange(week.start, week.end),
     listWaterInRange(waterStart, week.end),
     listWeighInsInRange(weightStart, week.end),
-    getRule(key),
-    getRule(addDays(key, 7)),
+    rules ? getRule(key) : null,
+    rules ? getRule(addDays(key, 7)) : null,
   ]);
   const summary = weekSummary(key, { fasts, meals, workouts, water, weighIns }, {
     now,
@@ -321,6 +343,7 @@ function keyFromParam(param) {
 
 function goToWeek(key) {
   currentKey = key;
+  markNudgeSeen(key);
   const thisWeek = weekKey(Date.now());
   history.replaceState(history.state, '', key === thisWeek ? '#review' : `#review/${key}`);
   render();
@@ -463,6 +486,7 @@ export function initReview() {
       const key = keyFromParam(event.detail?.param ?? '');
       if (key !== currentKey) shown = null;
       currentKey = key;
+      markNudgeSeen(key);
       render({ resetField: true });
     } else if (active) {
       active = false;

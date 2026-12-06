@@ -24,6 +24,8 @@ export const DEFAULTS = Object.freeze({
   lastBackupAt: null,       // ms timestamp of the last successful backup
                             // (share resolved, or fallback download tapped)
   backupBannerSnoozedUntil: null, // ms; Home backup reminder hidden until then
+  reviewNudgeSeenWeek: null, // 'YYYY-MM-DD' Monday of the week whose review was shown as
+                             // "last week" (ends the Home nudge; js/review.js). UI state, not in backups
   installHintDismissed: false,
   showWindowFlags: true,    // mark meals logged during a fast / after the eating window (js/window-flags.js)
 });
