@@ -42,15 +42,17 @@ import { addDays, dayRange, formatDuration } from './time.js';
 
 // Everything the review of week `key` needs: { summary, rule, nextRule }.
 // Weigh-ins are read from 14 days before the week (the 7-day averages at
-// its end and a week earlier); fasts are all read (window flags).
+// its end and a week earlier); water from the day before the week (Monday's
+// carry-in); fasts are all read (window flags).
 export async function loadWeek(key, now = Date.now()) {
   const week = weekWindow(key, now);
   const [weightStart] = dayRange(addDays(key, -14));
+  const [waterStart] = dayRange(addDays(key, -1));
   const [fasts, meals, workouts, water, weighIns, rule, nextRule] = await Promise.all([
     listAllFasts(),
     listMealsInRange(week.start, week.end),
     listWorkoutsInRange(week.start, week.end),
-    listWaterInRange(week.start, week.end),
+    listWaterInRange(waterStart, week.end),
     listWeighInsInRange(weightStart, week.end),
     getRule(key),
     getRule(addDays(key, 7)),

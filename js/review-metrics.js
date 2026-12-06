@@ -15,7 +15,8 @@
 //             average feeling rounded to the nearest step.
 //   workouts  count, total minutes, average effort (rounded step).
 //   water     day totals derived by js/water-levels.js for the days with any
-//             water record: average per logged day and days the goal was met.
+//             water record, each with its carry-in from the day before:
+//             average per logged day and days the goal was met.
 //   weight    the 7-day average at the week's last day (Sunday, or today)
 //             and its change against the average 7 days earlier
 //             (rollingAverage, js/weight.js); null = not enough data.
@@ -111,10 +112,13 @@ export function workoutSummary(workouts, week) {
   };
 }
 
-// `records`: water records of (at least) the week's days.
+// `records`: water records of (at least) the week's days and the day before
+// the week (Monday's carry-in: Sunday's last level or refill). Only the
+// week's days with records of their own are logged days.
 export function waterSummary(records, week, { capacityMl, goalMl = 0 } = {}) {
-  const list = (Array.isArray(records) ? records : []).filter((r) => r && inRange(r.takenAt, week.start, week.end));
-  const { days } = deriveWater(list, capacityMl);
+  const [carryStart] = dayRange(addDays(week.key, -1));
+  const list = (Array.isArray(records) ? records : []).filter((r) => r && inRange(r.takenAt, carryStart, week.end));
+  const { days } = deriveWater(list, capacityMl, { fromKey: week.key });
   const totals = week.days.filter((d) => days.has(d)).map((d) => days.get(d).total);
   return {
     daysLogged: totals.length,

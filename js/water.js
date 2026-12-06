@@ -23,8 +23,8 @@
 // to the default.
 import { STORES, get, put, remove, getAllByIndex, getPageByIndex } from './db.js';
 import { getSetting, DEFAULTS } from './settings.js';
-import { deriveDay, deriveWater, waterKind, KIND_LEVEL, KIND_REFILL } from './water-levels.js';
-import { dateKey, dayRange } from './time.js';
+import { deriveDay, deriveWater, carryIn, waterKind, KIND_LEVEL, KIND_REFILL } from './water-levels.js';
+import { dateKey, dayRange, addDays } from './time.js';
 
 export const WATER_CHANGED = 'water-changed';
 
@@ -151,11 +151,44 @@ export function listWaterInRange(startMs, endMs) {
   return getAllByIndex(STORES.water, 'takenAt', IDBKeyRange.bound(startMs, endMs, false, true));
 }
 
+// --- Derivation with the carry-in (js/water-levels.js) ---------------------------
+// A day starts from the previous calendar day's last level-or-refill record,
+// so every read below also covers the day before: one range read from that
+// day's 00:00 (calendar maths, so DST days are exact), grouped in memory.
+
+// 00:00 of the calendar day before the day containing `ms`.
+function carryReadStart(ms) {
+  return dayRange(addDays(dateKey(ms), -1))[0];
+}
+
+// The day containing `ms`, read up to `endMs` (default: the day's end):
+// { records (that day, takenAt < endMs), carry (its carry-in or null),
+// capacityMl (the daily bottle) }. `excludeId` leaves one record out of
+// both (a record being edited, which may be yesterday's last one).
+export async function loadDayWithCarry(ms, { endMs = dayRange(dateKey(ms))[1], excludeId = null } = {}) {
+  const [dayStart] = dayRange(dateKey(ms));
+  const all = (await listWaterInRange(carryReadStart(ms), endMs)).filter((r) => r.id !== excludeId);
+  const { capacityMl } = getDailyBottle();
+  return {
+    records: all.filter((r) => r.takenAt >= dayStart),
+    carry: carryIn(all.filter((r) => r.takenAt < dayStart), capacityMl),
+    capacityMl,
+  };
+}
+
+// Records with startMs <= takenAt < endMs, derived day by day, each day
+// with its carry-in: { records, byId, days } (days: Map dayKey -> { total,
+// level, full }, only days of the range that have records of their own).
+export async function deriveWaterRange(startMs, endMs) {
+  const all = await listWaterInRange(carryReadStart(startMs), endMs);
+  const derived = deriveWater(all, getDailyBottle().capacityMl, { fromKey: dateKey(startMs) });
+  return { records: all.filter((r) => r.takenAt >= startMs), byId: derived.byId, days: derived.days };
+}
+
 // Derived intake (ml) with startMs <= takenAt < endMs. Ranges are whole
-// local days (each day starts with a full bottle, see js/water-levels.js).
+// local days (each with its carry-in, see js/water-levels.js).
 export async function waterTotal(startMs, endMs) {
-  const records = await listWaterInRange(startMs, endMs);
-  const { days } = deriveWater(records, getDailyBottle().capacityMl);
+  const { days } = await deriveWaterRange(startMs, endMs);
   let total = 0;
   for (const day of days.values()) total += day.total;
   return total;
@@ -164,32 +197,29 @@ export async function waterTotal(startMs, endMs) {
 // The local day containing `ms`: { records, total, level (ml left; the
 // capacity while full), capacityMl, byId }.
 export async function waterDay(ms = Date.now()) {
-  const [start, end] = dayRange(dateKey(ms));
-  const records = await listWaterInRange(start, end);
-  const { capacityMl } = getDailyBottle();
-  const day = deriveDay(records, capacityMl);
+  const { records, carry, capacityMl } = await loadDayWithCarry(ms);
+  const day = deriveDay(records, capacityMl, carry);
   return { records, total: day.total, level: currentLevel(day, capacityMl), capacityMl, byId: day.byId };
 }
 
 // What a level reading would mean at `takenAt` among that day's records
 // (the live "−200 ml since last log" line). `id` is the record being edited
-// (left out of the day and replaced by the candidate). Resolves with the
-// candidate's info from deriveDay (consumed, assumedRefill, sinceFull…),
-// and `levelBefore` = the bottle level just before it.
+// (left out of the day and the carry-in, and replaced by the candidate).
+// Resolves with the candidate's info from deriveDay (consumed,
+// assumedRefill, sinceFull…), and `levelBefore` = the bottle level just
+// before it (last night's level for a morning's first reading).
 export async function levelPreview({ takenAt, levelMl, capacityMl, id = null, createdAt = Date.now() }) {
-  const [start, end] = dayRange(dateKey(takenAt));
-  const records = (await listWaterInRange(start, end)).filter((r) => r.id !== id);
+  const { records, carry } = await loadDayWithCarry(takenAt, { excludeId: id });
   const candidate = { id: id ?? '\u0000candidate', takenAt, kind: KIND_LEVEL, levelMl, capacityMl, createdAt };
-  return deriveDay([...records, candidate], capacityMl).byId.get(candidate.id);
+  return deriveDay([...records, candidate], capacityMl, carry).byId.get(candidate.id);
 }
 
-// The bottle level just before `takenAt` that day (capacity while full):
-// the starting value of a new level reading.
+// The bottle level just before `takenAt` (capacity while full): the
+// starting value of a new level reading. The day's carry-in counts, so a
+// morning's first reading starts at last night's level.
 export async function levelAt(takenAt) {
-  const [start] = dayRange(dateKey(takenAt));
-  const records = (await listWaterInRange(start, takenAt + 1));
-  const { capacityMl } = getDailyBottle();
-  return currentLevel(deriveDay(records, capacityMl), capacityMl);
+  const { records, carry, capacityMl } = await loadDayWithCarry(takenAt, { endMs: takenAt + 1 });
+  return currentLevel(deriveDay(records, capacityMl, carry), capacityMl);
 }
 
 // The level to show for a derived day with the bottle now set to

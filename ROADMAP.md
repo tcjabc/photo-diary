@@ -32,6 +32,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Empty ring contrast (closed phase, --ring-empty)
 - [x] Block overlapping fasts (start, edit, end, restore)
 - [x] End sheet: end at goal time, end then start a new fast
+- [x] Bottle level carries over midnight (derived)
 
 ## Later
 - [ ] AI check (off by default, user's own endpoint/key, per-entry analyze, editable estimate text)
@@ -60,7 +61,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Water: record `{ id, takenAt, ml (integer 1-5000) }` in a new `water` store (DB version 2, the first version bump); quick-add saves at once with Undo; bottle sizes (1-8, 50-5000 ml) and the daily goal (0 = none) are settings and in the backup allowlist; water isn't shown entry by entry on Home, and Diet shows one collapsible row per day
 - Home dashboard: fixed widget order (Fast, Water + Meals side by side, Workouts), no customisation; weeks run Monday to Sunday on the local calendar
 - Eating window: derived, never stored; opens when the most recent fast ends and lasts 24 h minus that fast's target (16:8 -> 8 h; a target of 24 h or more has no window); "Window closed" shows for 24 h after it ends, then "Not fasting"
-- Water levels: records gain optional `kind` ('amount' default, 'level', 'refill'), `levelMl`, `capacityMl`, `mealId`, `createdAt` (no DB version bump); intake is derived, never stored; each day starts with the bottle full; a higher level without a refill is an assumed refill (capacity minus level); a reading on a bottle of another size starts from full; `dailyBottle` is in the backup allowlist; old amount records count as before
+- Water levels: records gain optional `kind` ('amount' default, 'level', 'refill'), `levelMl`, `capacityMl`, `mealId`, `createdAt` (no DB version bump); intake is derived, never stored; each day starts from the previous day's last level-or-refill record (a level on the same bottle size carries over, a refill or nothing means full; one day back only); a higher level without a refill is an assumed refill (capacity minus level); a reading on a bottle of another size starts from full; `dailyBottle` is in the backup allowlist; old amount records count as before
 - Window flags: derived at render time, never stored (`meal.fastId` ignored); neutral wording; a meal at the exact window end is "After window"; no flag more than 24 h after a window closes (same as the widget's "Not fasting"), before the first fast or after a 24 h+ target; drink-only meals are exempt, legacy note-only meals count as titled
 - Weekly review: every figure is derived; only the rule is stored, in the existing `rules` store (no DB version bump), with id `rule-<weekStart>` (one per week); a fast belongs to the week it ended in; water averages over logged days; the current week counts days up to today; no grades or streaks
 - Drink: a meal field (`drink`, max 120 characters, plus `drinkPhotoBlob`/`drinkThumbBlob`), not a separate entry type, and not counted as water; a meal can be just a drink

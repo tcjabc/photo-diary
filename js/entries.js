@@ -60,9 +60,9 @@ import {
 } from './workouts.js';
 import { openWorkoutForEdit } from './workout-sheet.js';
 import {
-  listWaterInRange, latestWaterBefore, formatMl, getDailyBottle, WATER_CHANGED,
+  deriveWaterRange, latestWaterBefore, formatMl, WATER_CHANGED,
 } from './water.js';
-import { deriveWater, waterRecordTitle, levelChangeShort } from './water-levels.js';
+import { waterRecordTitle, levelChangeShort } from './water-levels.js';
 import { openWaterForEdit } from './water-sheet.js';
 import {
   listWeighInsInRange, latestWeighInBefore, formatKg, WEIGHT_CHANGED,
@@ -73,10 +73,10 @@ import { joinMeta } from './entry-text.js';
 import { formatTime, formatDayTime } from './time.js';
 
 // mealId -> "600 ml left (−200 ml)" for level records logged with a meal.
-function mealWaterTexts(records) {
+// `water`: deriveWaterRange's result (each day derived with its carry-in).
+function mealWaterTexts({ records, byId }) {
   const linked = records.filter((r) => r.mealId);
   if (!linked.length) return new Map();
-  const { byId } = deriveWater(records, getDailyBottle().capacityMl);
   return new Map(linked.map((r) => {
     const info = byId.get(r.id);
     return [r.mealId, `${formatMl(info?.level ?? r.levelMl ?? 0)} left ${levelChangeShort(info)}`.trim()];
@@ -90,7 +90,7 @@ const SOURCES = [
     alsoOn: [FASTS_CHANGED, WINDOW_FLAGS_CHANGED],
     async list(startMs, endMs) {
       const [meals, water, fasts] = await Promise.all([
-        listMealsInRange(startMs, endMs), listWaterInRange(startMs, endMs), listAllFasts(),
+        listMealsInRange(startMs, endMs), deriveWaterRange(startMs, endMs), listAllFasts(),
       ]);
       const linked = mealWaterTexts(water);
       return meals.map((m) => {
@@ -197,10 +197,10 @@ const SOURCES = [
       // The day's derived intake (js/water-levels.js).
       value: (entries) => formatMl(entries.reduce((sum, e) => sum + e.consumed, 0)),
     },
-    // Ranges are whole days (each day is derived on its own).
+    // Ranges are whole days. Each day is derived with its carry-in (the
+    // previous day's last level or refill), read along with the range.
     async list(startMs, endMs) {
-      const records = await listWaterInRange(startMs, endMs);
-      const { byId } = deriveWater(records, getDailyBottle().capacityMl);
+      const { records, byId } = await deriveWaterRange(startMs, endMs);
       return records.map((r) => ({
         type: 'water',
         id: r.id,

@@ -10,8 +10,14 @@
 // they were logged); without it the current setting is used.
 //
 // Per local calendar day, records are walked in order (takenAt, then
-// createdAt, then id). The day starts with the bottle FULL: nothing carries
-// over from yesterday, so no guessing about an evening refill.
+// createdAt, then id). The day starts from the CARRY-IN (carryIn): the
+// previous calendar day's last level-or-refill record (amounts ignored).
+//   none (no level/refill yesterday, or an empty day) -> full
+//   a refill                                           -> full
+//   a level  -> that level, on that bottle size; the first level of the day
+//               on a bottle of another size starts from full (as below)
+// Only one day back. The carry-in is a start state: never a record, never
+// consumption. A first level higher than it is an assumed refill as usual.
 //   level   consumes (previous level - this level). A level HIGHER than the
 //           previous one with no refill logged is an assumed refill: it
 //           consumes (capacity - level) and is flagged assumedRefill.
@@ -21,7 +27,7 @@
 // size than the previous one starts from full (a new bottle). Every result
 // is recomputed from the records, so editing, moving or deleting one
 // updates the whole day.
-import { dateKey } from './time.js';
+import { dateKey, addDays } from './time.js';
 
 export const KIND_AMOUNT = 'amount';
 export const KIND_LEVEL = 'level';
@@ -41,18 +47,39 @@ function capacityOf(record, fallback) {
   return Number.isInteger(record.capacityMl) && record.capacityMl > 0 ? record.capacityMl : fallback;
 }
 
+// The start state a day carries in from the PREVIOUS day's records (any
+// order): { levelMl, capacityMl } when its last level-or-refill record is a
+// level, else null (start full). Amount records don't count.
+export function carryIn(prevRecords, capacityMl) {
+  let last = null;
+  for (const r of prevRecords ?? []) {
+    const kind = waterKind(r);
+    if (kind === KIND_AMOUNT) continue;
+    if (!last || byOrder(r, last) > 0) last = r;
+  }
+  if (!last || waterKind(last) === KIND_REFILL) return null;
+  const cap = capacityOf(last, capacityMl);
+  return { levelMl: clampLevel(last.levelMl, cap), capacityMl: cap };
+}
+
+function clampLevel(levelMl, cap) {
+  return Math.min(cap, Math.max(0, Number.isFinite(levelMl) ? levelMl : 0));
+}
+
 // One day's records (any order) -> { total, level, full, capacityMl, byId }.
+// `start`: the carry-in ({ levelMl, capacityMl } or null = full).
 //   total       ml consumed that day
 //   level       ml left after the last record (null while still full)
 //   full        the bottle is full at the end of the day (start, or refilled)
 //   capacityMl  the bottle size of the last level reading (null if none)
 //   byId   Map id -> { kind, consumed, levelBefore, level, assumedRefill,
 //          sinceFull } (levelBefore/level/sinceFull for level records)
-export function deriveDay(records, capacityMl) {
+export function deriveDay(records, capacityMl, start = null) {
   const byId = new Map();
   let total = 0;
-  let level = null; // null = full (of whichever bottle the next record uses)
-  let levelCap = null; // the bottle size `level` was read on
+  // null = full (of whichever bottle the next record uses)
+  let level = start && Number.isFinite(start.levelMl) ? start.levelMl : null;
+  let levelCap = level === null ? null : start.capacityMl; // the bottle size `level` was read on
   for (const r of [...records].sort(byOrder)) {
     const kind = waterKind(r);
     if (kind === KIND_AMOUNT) {
@@ -64,7 +91,7 @@ export function deriveDay(records, capacityMl) {
       byId.set(r.id, { kind, consumed: 0 });
     } else {
       const cap = capacityOf(r, capacityMl);
-      const now = Math.min(cap, Math.max(0, Number.isFinite(r.levelMl) ? r.levelMl : 0));
+      const now = clampLevel(r.levelMl, cap);
       const fresh = level === null || levelCap !== cap; // full, or another bottle
       const before = fresh ? cap : level;
       const assumedRefill = now > before;
@@ -86,7 +113,10 @@ export function deriveDay(records, capacityMl) {
 }
 
 // Records of any days -> { byId, days: Map dayKey -> { total, level, full } }.
-export function deriveWater(records, capacityMl) {
+// Each day carries in from the day before it when that day's records are
+// included. With `fromKey`, days before it are read only as carry-in (pass
+// the day before the range too) and left out of the result.
+export function deriveWater(records, capacityMl, { fromKey = null } = {}) {
   const groups = new Map();
   for (const r of records) {
     const key = dateKey(r.takenAt);
@@ -96,7 +126,8 @@ export function deriveWater(records, capacityMl) {
   const byId = new Map();
   const days = new Map();
   for (const [key, list] of groups) {
-    const day = deriveDay(list, capacityMl);
+    if (fromKey !== null && key < fromKey) continue;
+    const day = deriveDay(list, capacityMl, carryIn(groups.get(addDays(key, -1)), capacityMl));
     for (const [id, info] of day.byId) byId.set(id, info);
     days.set(key, { total: day.total, level: day.level, full: day.full });
   }
