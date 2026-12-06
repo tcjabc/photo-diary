@@ -20,8 +20,12 @@
 // targets are skipped, and a restore never creates a second active fast.
 // An active fast from the backup is skipped when one is already running
 // here; with none running, one that started more than 48 h before the
-// import is imported as ended at the backup's export time. Every rule
-// that changes what is imported adds a line to the summary.
+// import is imported as ended at the backup's export time. A fast that
+// would overlap a fast on this device, or an earlier fast of the backup
+// (taken in startedAt order), is skipped (the stale active one checked with
+// its export-time end, an imported running one as running to now). Every
+// rule that changes what is imported adds a line to the summary; skipped
+// overlaps don't make the backup incomplete.
 //
 // Workouts, water, weigh-ins and weekly rules: records that don't match
 // their shape (isValidWorkoutRecord in js/workouts.js, isValidWaterRecord
@@ -39,7 +43,7 @@
 import { STORES, getAllKeys, addMany } from './db.js';
 import { notifyMealsChanged, normalizeDrink, DRINK_MAX } from './meals.js';
 import {
-  isValidFastRecord, isCompleted, getActiveFast, importFasts, notifyFastsChanged, protocolLabel,
+  isValidFastRecord, isCompleted, listAllFasts, importFasts, notifyFastsChanged, protocolLabel, findOverlap,
 } from './fasts.js';
 import { formatDateTime } from './time.js';
 import { isValidWorkoutRecord, notifyWorkoutsChanged } from './workouts.js';
@@ -92,9 +96,19 @@ function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+// "3 fasts overlap fasts on this device and won't be imported." (after the
+// import: "... and weren't imported.").
+function overlapNote(n, { done = false } = {}) {
+  const verb = done ? (n === 1 ? "wasn't" : "weren't") : "won't be";
+  return n === 1
+    ? `1 fast overlaps a fast on this device and ${verb} imported.`
+    : `${n} fasts overlap fasts on this device and ${verb} imported.`;
+}
+
 // Applies the fast rules to the backup's new fast records (ids not on this
-// device). Returns { fresh, notes }: the records to add (some adjusted)
-// and summary lines for the user.
+// device). Returns { fresh, notes, overlaps }: the records to add (some
+// adjusted), summary lines for the user and how many were skipped as
+// overlaps.
 async function planFasts(fresh, { exportedAtMs, now }) {
   const notes = [];
   const valid = [];
@@ -112,34 +126,51 @@ async function planFasts(fresh, { exportedAtMs, now }) {
     notes.push(`${plural(invalid, 'fast has', 'fasts have')} invalid times or targets and won't be imported.`);
   }
 
-  const ended = valid.filter((r) => r.endedAt !== null);
+  const local = await listAllFasts();
+  const candidates = valid.filter((r) => r.endedAt !== null);
   const active = valid.filter((r) => r.endedAt === null).sort((a, b) => b.startedAt - a.startedAt);
-  if (!active.length) return { fresh: valid, notes };
 
-  const out = [...ended];
-  if (await getActiveFast()) {
+  // The backup's fast in progress: skipped, imported ended, or kept running.
+  // Its note is only added if it survives the overlap check below.
+  let activeRecord = null;
+  let activeNote = '';
+  if (active.length && local.some((f) => f.endedAt == null)) {
     notes.push(`${plural(active.length, 'fast in progress', 'fasts in progress')} won't be imported, because a fast is already running on this device.`);
-    return { fresh: out, notes };
+  } else if (active.length) {
+    const [keep, ...extra] = active;
+    if (extra.length) {
+      notes.push(`${plural(extra.length, 'older fast in progress', 'older fasts in progress')} won't be imported (only one fast can run at a time).`);
+    }
+    if (now - keep.startedAt > STALE_ACTIVE_MS) {
+      const target = keep.startedAt + keep.protocolMinutes * 60000;
+      const endedAt = Number.isFinite(exportedAtMs) && exportedAtMs > keep.startedAt && exportedAtMs <= now
+        ? exportedAtMs
+        : Math.min(target, now);
+      activeRecord = { ...keep, endedAt };
+      activeRecord.completed = isCompleted(activeRecord);
+      activeNote = `The ${protocolLabel(keep.protocolMinutes)} fast in progress in this backup started more than 48 hours ago, so it will be imported as ended at ${formatDateTime(endedAt)}.`;
+    } else {
+      activeRecord = keep;
+      activeNote = `The fast in progress in this backup (started ${formatDateTime(keep.startedAt)}) will continue on this device.`;
+    }
+    candidates.push(activeRecord);
   }
 
-  const [keep, ...extra] = active;
-  if (extra.length) {
-    notes.push(`${plural(extra.length, 'older fast in progress', 'older fasts in progress')} won't be imported (only one fast can run at a time).`);
-  }
-  if (now - keep.startedAt > STALE_ACTIVE_MS) {
-    const target = keep.startedAt + keep.protocolMinutes * 60000;
-    const endedAt = Number.isFinite(exportedAtMs) && exportedAtMs > keep.startedAt && exportedAtMs <= now
-      ? exportedAtMs
-      : Math.min(target, now);
-    const record = { ...keep, endedAt };
-    record.completed = isCompleted(record);
+  // No overlaps: against this device's fasts and the backup's earlier ones.
+  const kept = [...local];
+  const out = [];
+  let overlaps = 0;
+  for (const record of candidates.sort((a, b) => a.startedAt - b.startedAt)) {
+    if (findOverlap(record, kept, null, now)) {
+      overlaps += 1;
+      continue;
+    }
+    kept.push(record);
     out.push(record);
-    notes.push(`The ${protocolLabel(keep.protocolMinutes)} fast in progress in this backup started more than 48 hours ago, so it will be imported as ended at ${formatDateTime(endedAt)}.`);
-  } else {
-    out.push(keep);
-    notes.push(`The fast in progress in this backup (started ${formatDateTime(keep.startedAt)}) will continue on this device.`);
+    if (record === activeRecord) notes.push(activeNote);
   }
-  return { fresh: out, notes };
+  if (overlaps) notes.push(overlapNote(overlaps));
+  return { fresh: out, notes, overlaps };
 }
 
 function isZip(bytes) {
@@ -344,11 +375,12 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
   // What's new (id not on this device yet).
   const perStore = {};
   let notes = [];
+  let fastOverlaps = 0;
   for (const name of ALL_STORES) {
     const existing = new Set(await getAllKeys(name));
     let fresh = records[name].filter((r) => !existing.has(r.id));
     if (name === STORES.fasts) {
-      ({ fresh, notes } = await planFasts(fresh, { exportedAtMs, now: Date.now() }));
+      ({ fresh, notes, overlaps: fastOverlaps } = await planFasts(fresh, { exportedAtMs, now: Date.now() }));
     }
     perStore[name] = { total: records[name].length + invalid[name], new: fresh.length, fresh };
   }
@@ -370,6 +402,7 @@ export async function readBackup(file, { onProgress = () => {} } = {}) {
     entries,
     notes,
     exportedAtMs,
+    fastOverlaps, // fasts skipped as overlaps (planFasts)
     appVersion: typeof data.appVersion === 'string' ? data.appVersion : null,
     // Meal photos plus drink photos.
     photos: meals.filter((m) => m.photo !== undefined).length + meals.filter((m) => m.drinkPhoto !== undefined).length,
@@ -404,6 +437,7 @@ export async function importBackup(plan, { onProgress = () => {} } = {}) {
   }
 
   const notes = [];
+  let importOverlaps = 0;
   const notify = () => {
     // Refresh every view after any import (a fasts-only import included).
     if (Object.values(added).some((n) => n > 0)) {
@@ -419,15 +453,20 @@ export async function importBackup(plan, { onProgress = () => {} } = {}) {
   for (const name of PLAIN_STORES) {
     const fresh = plan.stores[name].fresh;
     if (!fresh.length) continue;
-    // Fasts: the "never two active fasts" check is repeated in the write
-    // transaction, in case a fast was started after the summary.
+    // Fasts: the "never two active fasts" and "no overlaps" checks are
+    // repeated in the write transaction, in case fasts changed after the
+    // summary.
     const result = name === STORES.fasts ? await importFasts(fresh) : await addMany(name, fresh);
     added[name] += result.added;
-    skipped[name] += result.skipped + (result.skippedActive ?? 0);
+    skipped[name] += result.skipped + (result.skippedActive ?? 0) + (result.skippedOverlap ?? 0);
     if (result.skippedActive) {
       notes.push("A fast in progress wasn't imported, because a fast is now running on this device.");
     }
+    if (name === STORES.fasts) importOverlaps = result.skippedOverlap ?? 0;
   }
+  // Overlapping fasts skipped in the summary plus any found while writing.
+  const fastOverlaps = (plan.fastOverlaps ?? 0) + importOverlaps;
+  if (fastOverlaps) notes.push(overlapNote(fastOverlaps, { done: true }));
 
   const meals = plan.stores[STORES.meals].fresh;
   onProgress({ done: 0, total: meals.length });

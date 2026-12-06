@@ -12,9 +12,16 @@
 // keep-exact-time) comes from js/sheet.js. A time field left as it opened
 // keeps the exact stored time; in start/end mode an untouched "now" field
 // means the moment Start/End is tapped.
+//
+// Overlaps: the sheet loads every fast when it opens (and again on
+// fasts-changed) and refuses times that overlap another fast
+// (findOverlap), naming it. js/fasts.js re-checks in the write
+// transaction; if that still refuses (another window), the same message
+// shows and the sheet stays open.
 import {
-  getFast, getActiveFast, startFast, endFast, editFast, deleteFast,
+  getFast, getActiveFast, startFast, endFast, editFast, deleteFast, listAllFasts,
   defaultProtocol, protocolFromMinutes, protocolLabel, fastProgress, isCompleted, FastError,
+  findOverlap, overlapMessage, FAST_OVERLAP, FASTS_CHANGED,
 } from './fasts.js';
 import { requestPersistOnce } from './meals.js';
 import { mountProtocolPicker } from './protocol-picker.js';
@@ -68,6 +75,10 @@ function current() {
   else if (startedAt > now) error = "The start can't be in the future.";
   else if (endedAt !== null && endedAt <= startedAt) error = 'The end must be after the start.';
   else if (endedAt !== null && endedAt > now) error = "The end can't be in the future.";
+  else if (sheet.fasts) {
+    const other = findOverlap({ startedAt, endedAt }, sheet.fasts, sheet.record?.id ?? null, now);
+    if (other) error = overlapMessage(other, now);
+  }
   return { startedAt, endedAt, minutes, error };
 }
 
@@ -98,6 +109,23 @@ function update({ showError = true } = {}) {
   if (showError || !values.error) setError(values.error);
   els.submit.disabled = sheet.saving || Boolean(values.error);
   els.remove.disabled = sheet.saving;
+}
+
+// Every fast, for the overlap check (null until loaded; the write
+// transaction checks regardless). The sheet's own record is refreshed from
+// the same read, so a change made in another window (say, its start) is
+// what the live check uses, and a refusal from the transaction shows here
+// as the same message.
+function loadFasts() {
+  const open = sheet;
+  if (!open) return;
+  listAllFasts().then((fasts) => {
+    if (sheet !== open) return;
+    open.fasts = fasts;
+    const fresh = open.record && fasts.find((f) => f.id === open.record.id);
+    if (fresh) open.record = fresh;
+    update();
+  }).catch((err) => console.warn('Could not load fasts for the sheet:', err));
 }
 
 // --- Draft --------------------------------------------------------------------------
@@ -150,6 +178,7 @@ function openSheet(mode, record = null, draft = null) {
     initialEnd: '',
     protocolTouched: Boolean(draft?.protocolTouched),
     saving: false,
+    fasts: null, // every fast, see loadFasts()
   };
 
   els.heading.textContent = config.title;
@@ -183,6 +212,7 @@ function openSheet(mode, record = null, draft = null) {
   update({ showError: false });
   dialog.open();
   writeDraft();
+  loadFasts();
 }
 
 function onSheetClosed() {
@@ -223,6 +253,9 @@ async function onSubmit(event) {
       sheet.saving = false;
       update();
       setError(err instanceof FastError ? err.message : "Couldn't save the fast. Please try again.");
+      // Refused as an overlap in the transaction: the sheet's list was out
+      // of date (another window). Reload it so the live check agrees.
+      if (err?.code === FAST_OVERLAP) loadFasts();
     }
     return;
   }
@@ -329,6 +362,10 @@ export function initFastSheet() {
       writeDraft();
     });
   }
+
+  window.addEventListener(FASTS_CHANGED, () => {
+    if (sheet) loadFasts();
+  });
 
   restoreDraft();
 }

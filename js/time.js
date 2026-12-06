@@ -154,6 +154,13 @@ export function formatDayTime(ms) {
   return `${weekdayFormat.format(ms)} ${formatTime(ms)}`;
 }
 
+// "Thu 20:00" within 6 days of `now`, else "Thu 20 Nov 20:00": a moment
+// in a short message, unambiguous for older dates.
+export function formatShortDayTime(ms, now = Date.now()) {
+  if (Math.abs(dayOffset(ms, now)) <= 6) return formatDayTime(ms);
+  return `${dayFormat.format(ms)} ${formatTime(ms)}`;
+}
+
 // "08:00 – 12:16" on one day, "Thu 20:00 – Fri 12:16" across days.
 export function formatTimeRange(startMs, endMs) {
   if (dateKey(startMs) === dateKey(endMs)) return `${formatTime(startMs)} – ${formatTime(endMs)}`;
