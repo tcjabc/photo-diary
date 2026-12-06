@@ -31,6 +31,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Eating window flags on meals: "During fast" / "After window" chips on Home rows, Diet cards and the meal sheet, derived from the fasts (`getMealWindowFlag`); drink-only meals never flagged; "2 of 3 in window" on the Meals widget; a Settings switch to hide them
 - [x] Empty ring contrast (closed phase, --ring-empty)
 - [x] Block overlapping fasts (start, edit, end, restore)
+- [x] End sheet: end at goal time, end then start a new fast
 
 ## Later
 - [ ] AI check (off by default, user's own endpoint/key, per-entry analyze, editable estimate text)

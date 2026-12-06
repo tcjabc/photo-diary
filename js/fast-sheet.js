@@ -2,7 +2,12 @@
 //   start        protocol (default from Settings, may be overridden for
 //                this fast) + start time (now, or earlier; never future)
 //   end          end time (now, or earlier; after the start) with the
-//                resulting duration and whether the goal was met
+//                resulting duration and whether the goal was met. Two
+//                chips set the time: "Now" (the default, an untouched
+//                field) and "End at goal time (HH:MM)", shown once the
+//                goal is GOAL_CHIP_AFTER_MS or more in the past (a fast
+//                forgotten after its goal). "End fast, then start a new
+//                one" ends it the same way, then opens the start sheet.
 //   edit-active  start time + protocol of the running fast; Discard
 //   edit-ended   start, end and protocol of an ended fast; Delete
 // Writes go through js/fasts.js, which dispatches FASTS_CHANGED; this
@@ -26,7 +31,9 @@ import {
 import { requestPersistOnce } from './meals.js';
 import { mountProtocolPicker } from './protocol-picker.js';
 import { createSheet, createDraftStore, timeFromInput } from './sheet.js';
-import { toDateTimeLocal, formatDuration, formatWhen, formatDateTime } from './time.js';
+import {
+  toDateTimeLocal, formatDuration, formatWhen, formatDateTime, formatTime, formatShortDayTime, dateKey,
+} from './time.js';
 import { newId } from './db.js';
 
 const drafts = createDraftStore('photo-diary.fastDraft');
@@ -37,6 +44,9 @@ const MODES = {
   'edit-active': { title: 'Edit fast', submit: 'Save', protocol: true, start: true, end: false, remove: 'Discard' },
   'edit-ended': { title: 'Edit fast', submit: 'Save', protocol: true, start: true, end: true, remove: 'Delete' },
 };
+
+// The "End at goal time" chip shows once the goal is this far in the past.
+const GOAL_CHIP_AFTER_MS = 30 * 60000;
 
 let els = null;
 let dialog = null;
@@ -51,8 +61,69 @@ function startValue() {
 }
 
 function endValue() {
-  if (sheet.mode === 'end' && els.end.value === sheet.initialEnd) return Date.now();
+  if (sheet.mode === 'end') {
+    // The goal chip's exact time (seconds included), so ending there
+    // reaches the goal exactly, while the field still shows its minute.
+    const goal = goalTime();
+    if (sheet.endChoice === 'goal' && goal !== null && els.end.value === toDateTimeLocal(goal)) return goal;
+    if (els.end.value === sheet.initialEnd) return Date.now();
+  }
   return timeFromInput(els.end.value, sheet.originalEnd);
+}
+
+// --- End time chips (end mode) ------------------------------------------------------
+
+// The running fast's goal time, or null outside end mode.
+function goalTime() {
+  if (sheet?.mode !== 'end' || !sheet.record) return null;
+  return sheet.record.startedAt + sheet.record.protocolMinutes * 60000;
+}
+
+// "10:02" today, else "Sat 10:02" / "Sat 21 Nov 10:02".
+function goalClock(ms, now) {
+  return dateKey(ms) === dateKey(now) ? formatTime(ms) : formatShortDayTime(ms, now);
+}
+
+// Shows the chips and their pressed state. The pair only shows when the
+// goal passed GOAL_CHIP_AFTER_MS or more ago; "Now" is pressed while the
+// field is untouched, the goal chip while it shows the goal time.
+function paintEndChoice() {
+  const goal = goalTime();
+  const now = Date.now();
+  const showGoal = goal !== null && now - goal >= GOAL_CHIP_AFTER_MS;
+  // Without the goal chip the pair has no choice to offer: the row hides
+  // and the End sheet looks as it always did.
+  els.endChoice.hidden = !showGoal;
+  els.endGoal.hidden = !showGoal;
+  if (showGoal) els.endGoal.textContent = `End at goal time (${goalClock(goal, now)})`;
+  if (!showGoal && sheet.endChoice === 'goal') sheet.endChoice = 'custom';
+  els.endNow.setAttribute('aria-pressed', String(sheet.endChoice === 'now'));
+  els.endGoal.setAttribute('aria-pressed', String(sheet.endChoice === 'goal'));
+}
+
+// After the field changed by hand: "Now" again if it shows the opening
+// minute, the goal chip while it still shows the goal, otherwise neither.
+function syncEndChoice() {
+  if (sheet?.mode !== 'end') return;
+  const goal = goalTime();
+  if (els.end.value === sheet.initialEnd) sheet.endChoice = 'now';
+  else if (!(sheet.endChoice === 'goal' && goal !== null && els.end.value === toDateTimeLocal(goal))) {
+    sheet.endChoice = 'custom';
+  }
+}
+
+function chooseEnd(choice) {
+  if (sheet?.mode !== 'end' || sheet.saving) return;
+  const goal = goalTime();
+  if (choice === 'goal' && goal !== null) {
+    els.end.value = toDateTimeLocal(goal);
+    sheet.endChoice = 'goal';
+  } else {
+    els.end.value = sheet.initialEnd; // untouched again: the moment of the tap
+    sheet.endChoice = 'now';
+  }
+  update();
+  writeDraft();
 }
 
 function minutesValue() {
@@ -108,7 +179,9 @@ function update({ showError = true } = {}) {
   els.summary.hidden = !els.summary.textContent;
   if (showError || !values.error) setError(values.error);
   els.submit.disabled = sheet.saving || Boolean(values.error);
+  els.endThenStart.disabled = els.submit.disabled;
   els.remove.disabled = sheet.saving;
+  paintEndChoice();
 }
 
 // Every fast, for the overlap check (null until loaded; the write
@@ -139,6 +212,7 @@ function writeDraft() {
     protocolTouched: sheet.protocolTouched,
     start: els.start.value,
     end: els.end.value,
+    endChoice: sheet.endChoice,
   });
 }
 
@@ -179,6 +253,7 @@ function openSheet(mode, record = null, draft = null) {
     protocolTouched: Boolean(draft?.protocolTouched),
     saving: false,
     fasts: null, // every fast, see loadFasts()
+    endChoice: 'now', // end mode: 'now' | 'goal' | 'custom' (see the chips)
   };
 
   els.heading.textContent = config.title;
@@ -188,6 +263,7 @@ function openSheet(mode, record = null, draft = null) {
   els.endField.hidden = !config.end;
   els.remove.hidden = !config.remove;
   els.remove.textContent = config.remove ?? '';
+  els.endThenStart.hidden = mode !== 'end';
   els.intro.hidden = mode !== 'end';
   if (mode === 'end') {
     els.intro.textContent = `Started ${formatDateTime(record.startedAt)}, ${protocolLabel(record.protocolMinutes)}.`;
@@ -207,6 +283,10 @@ function openSheet(mode, record = null, draft = null) {
   const max = toDateTimeLocal(now);
   els.start.max = max;
   els.end.max = max;
+  // A restored draft keeps the goal chip only while it still shows the
+  // goal time; otherwise the field decides (opening minute = "Now").
+  if (draft?.endChoice === 'goal') sheet.endChoice = 'goal';
+  syncEndChoice();
 
   setError('');
   update({ showError: false });
@@ -223,8 +303,15 @@ function onSheetClosed() {
 
 // --- Actions ------------------------------------------------------------------------
 
-async function onSubmit(event) {
+function onSubmit(event) {
   event.preventDefault();
+  save();
+}
+
+// Saves the sheet. With thenStart (end mode, "End fast, then start a new
+// one"), the start sheet opens once the end is saved; if the end is
+// refused, the sheet stays open with the error and nothing else opens.
+async function save({ thenStart = false } = {}) {
   if (!sheet || sheet.saving) return;
   const values = current();
   if (values.error) {
@@ -259,7 +346,11 @@ async function onSubmit(event) {
     }
     return;
   }
-  dialog.close();
+  const startNext = thenStart && sheet.mode === 'end';
+  dialog.close(); // clears this sheet's draft right away (js/sheet.js)
+  // The same dialog reopens as the start sheet, with "now" untouched and
+  // the default protocol, like Start fast. Cancelling it keeps the end.
+  if (startNext) await openFastAction();
 }
 
 async function onRemove() {
@@ -334,6 +425,10 @@ export function initFastSheet() {
     start: document.getElementById('fast-start'),
     endField: document.getElementById('fast-end-field'),
     end: document.getElementById('fast-end'),
+    endChoice: document.getElementById('fast-end-choice'),
+    endNow: document.getElementById('fast-end-now'),
+    endGoal: document.getElementById('fast-end-goal'),
+    endThenStart: document.getElementById('fast-end-then-start'),
     summary: document.getElementById('fast-summary'),
     error: document.getElementById('fast-error'),
     remove: document.getElementById('fast-remove'),
@@ -351,13 +446,18 @@ export function initFastSheet() {
   });
 
   els.form.addEventListener('submit', onSubmit);
+  els.endThenStart.addEventListener('click', () => save({ thenStart: true }));
+  els.endNow.addEventListener('click', () => chooseEnd('now'));
+  els.endGoal.addEventListener('click', () => chooseEnd('goal'));
   els.remove.addEventListener('click', onRemove);
   for (const input of [els.start, els.end]) {
     input.addEventListener('input', () => {
+      if (input === els.end) syncEndChoice();
       update();
       writeDraft();
     });
     input.addEventListener('change', () => {
+      if (input === els.end) syncEndChoice();
       update();
       writeDraft();
     });

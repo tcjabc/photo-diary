@@ -571,6 +571,14 @@ textarea.input {
   margin-top: 0;
 }
 
+/* A second, full-width action under a sheet's button row (fast sheet:
+   "End fast, then start a new one"). */
+.sheet-secondary {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
 /* Short context line under a sheet title, and a live result line above
    the actions (fast sheet). */
 .sheet-intro,

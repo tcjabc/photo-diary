@@ -621,6 +621,12 @@
     <div class="field" id="fast-end-field">
       <label class="field-label" for="fast-end">End time</label>
       <input class="input" type="datetime-local" id="fast-end">
+      <!-- End mode only: "Now" (untouched field) or the goal time, for a
+           fast forgotten after its goal (js/fast-sheet.js). -->
+      <div class="chip-row" id="fast-end-choice" role="group" aria-label="Quick end time" hidden>
+        <button type="button" class="chip-button" id="fast-end-now" aria-pressed="true">Now</button>
+        <button type="button" class="chip-button" id="fast-end-goal" aria-pressed="false" hidden>End at goal time</button>
+      </div>
     </div>
 
     <p class="sheet-summary" id="fast-summary" hidden></p>
@@ -631,6 +637,8 @@
       <button type="button" data-sheet-close>Cancel</button>
       <button type="submit" class="primary" id="fast-submit">Start</button>
     </div>
+    <!-- End mode only: ends the fast like End fast, then opens Start fast. -->
+    <button type="button" class="sheet-secondary" id="fast-end-then-start" hidden>End fast, then start a new one</button>
   </form>
 </dialog>
 
