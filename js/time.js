@@ -177,6 +177,13 @@ export function weekRange(ms) {
   return [start.getTime(), end.getTime()];
 }
 
+// Local midnight of the 1st of the month containing `ms`. Calendar maths,
+// so it is exact on DST days.
+export function monthStart(ms) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+}
+
 // The 7 days (Mon-Sun) of the week containing `ms`: [{ key, label, start }]
 // with key 'YYYY-MM-DD', label the short weekday ("Mon").
 export function weekDays(ms) {

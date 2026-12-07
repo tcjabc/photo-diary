@@ -21,15 +21,30 @@
 //   open after an edit) and forgotten when it is left.
 // - Tapping an entry opens its edit sheet via openEntry(). Adding is done
 //   from the FAB. A change event for one of `types` reloads the loaded
-//   range if the tab is showing.
+//   range if the tab is showing. With filters (Diet), so does a new day
+//   (DAY_CHANGED), which also refreshes the "Today ·" headings.
+// - Filters (`filters`, Diet only; js/diet-filter.js): a meal slot and a
+//   date range. With a slot, only meals of that slot are queried (no fasts,
+//   water or weight) and kept in memory by `entry.slot`; paging anchors on
+//   the latest meal of that slot (latestEntryBefore with { slot }), so
+//   windows are never empty. A range clamps every window to [start, end):
+//   the first window ends at the range end, and anything older than the
+//   range start counts as "no more". A filter change drops stale loads,
+//   tears the list down (every thumbnail URL revoked), reloads and scrolls
+//   to the top. Presets are re-resolved on DAY_CHANGED and on resume.
 import {
   listEntries, latestEntryBefore, openEntry, changeEventsFor, rollupFor, ROLLUP_ORDER,
 } from './entries.js';
 import { entryText, entryLabel } from './entry-text.js';
 import { createThumbLoader } from './thumbs.js';
+import { mountDietFilter, isFilterOn } from './diet-filter.js';
+import { DAY_CHANGED } from './day-watch.js';
 import { dateKey, formatDayHeading, formatTime } from './time.js';
 
 const WINDOW_DAYS = 14;
+// Safety cap on windows fetched in one go while looking for a match (an
+// entry deleted inside the loaded range can leave the first one empty).
+const MAX_EMPTY_WINDOWS = 24;
 
 // Local midnight WINDOW_DAYS - 1 days before the day of `ms` (DST-safe).
 function windowStartFor(ms) {
@@ -55,9 +70,11 @@ function messageCard(text) {
 // errorText  - shown when loading fails
 // showKind   - show the small type label ("Workout") on cards; off when
 //              every entry in the list is the same type
+// filters    - { slot: true, range: true } mounts the Diet filter
+//              (js/diet-filter.js); off (null) for Workouts
 export function initDayList({
   view, types, listId, loadMoreId, emptyText, errorText = "Couldn't load your entries. Try reopening the app.",
-  showKind = true,
+  showKind = true, filters = null,
 }) {
   const els = {
     list: document.getElementById(listId),
@@ -73,6 +90,44 @@ export function initDayList({
   const thumbs = createThumbLoader();
   const entriesByKey = new Map(); // "type:id" -> entry, for tap handling
   const openRollups = new Set();  // "type:YYYY-MM-DD" of expanded rollup rows
+  let queryKey = null;         // the filter query the loaded list was built for
+
+  const filter = filters ? mountDietFilter({ onChange: onFilterChange, isActive: () => active }) : null;
+
+  // What to load: the types, the slot (meals only) and [start, end).
+  function currentQuery(now = Date.now()) {
+    if (!filter) return { types, slot: null, start: -Infinity, end: Infinity, key: 'all' };
+    const q = filter.query(now);
+    return { ...q, types: q.slot ? ['meal'] : types };
+  }
+
+  const keep = (q) => (entry) => !q.slot || entry.slot === q.slot;
+
+  // Latest `at` before `ms` that this query can show, or null.
+  async function latestBefore(ms, q) {
+    const at = await latestEntryBefore(Math.min(ms, q.end), q.types, { slot: q.slot });
+    return at !== null && at >= q.start ? at : null;
+  }
+
+  // Loads [from, to) and, while that window has nothing to show but older
+  // entries exist, the next older windows (capped).
+  async function loadWindows(from, to, q) {
+    let start = from;
+    let found = [];
+    let older = null;
+    for (let i = 0; i < MAX_EMPTY_WINDOWS; i += 1) {
+      const [entries, next] = await Promise.all([
+        listEntries(start, to, q.types),
+        latestBefore(start, q),
+      ]);
+      found = found.concat(entries.filter(keep(q)));
+      older = next;
+      if (found.length || older === null) break;
+      to = start;
+      start = Math.max(windowStartFor(older), q.start);
+    }
+    return { entries: newestFirst(found), from: start, more: older !== null };
+  }
 
   function teardownList() {
     thumbs.reset();
@@ -82,57 +137,84 @@ export function initDayList({
   }
 
   // Reloads everything from `start` (or the newest window) up to the end
-  // of time, then works out whether anything older exists.
-  async function loadFrom(start) {
+  // of the range (the end of time when unfiltered), then works out whether
+  // anything older exists.
+  async function loadFrom(start, q) {
     let from = start;
     if (from === null) {
-      const newest = await latestEntryBefore(Infinity, types);
+      const newest = await latestBefore(Infinity, q);
       if (newest === null) return { entries: [], from: null, more: false };
-      from = windowStartFor(newest);
+      from = Math.max(windowStartFor(newest), q.start);
     }
-    const [entries, older] = await Promise.all([
-      listEntries(from, Infinity, types),
-      latestEntryBefore(from, types),
-    ]);
-    return { entries: newestFirst(entries), from, more: older !== null };
+    return loadWindows(from, q.end, q);
   }
 
   async function reloadList({ keepRange = false } = {}) {
     if (!active) return;
     const token = ++renderToken;
+    const q = currentQuery();
+    // A kept range only makes sense for the same filter query.
+    const keepFrom = keepRange && q.key === queryKey ? windowStart : null;
     let result;
     try {
-      result = await loadFrom(keepRange ? windowStart : null);
+      result = await loadFrom(keepFrom, q);
     } catch (err) {
       console.warn(`Could not load the ${view} list:`, err);
       if (token !== renderToken || !active) return;
       teardownList();
       els.list.append(messageCard(errorText));
+      filter?.loaded();
       return;
     }
     if (token !== renderToken || !active) return;
     loaded = result.entries;
     windowStart = result.from;
     hasMore = result.more;
+    queryKey = q.key;
     renderList();
+    filter?.loaded();
+  }
+
+  // The filter changed: drop stale loads, free the list, reload from the top.
+  function onFilterChange() {
+    renderToken += 1;
+    queryKey = null;
+    windowStart = null;
+    if (!active) return;
+    teardownList();
+    openRollups.clear();
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    reloadList();
+  }
+
+  // A new day or a resume: re-resolve the presets. A different range
+  // reloads from the top; a new day with the same range keeps the loaded
+  // range (and refreshes the "Today ·" headings).
+  function onClockChange({ newDay }) {
+    if (!active) return;
+    if (currentQuery().key !== queryKey) reloadList();
+    else if (newDay) reloadList({ keepRange: true });
   }
 
   async function loadOlder() {
     if (windowStart === null) return;
     els.loadMore.disabled = true;
     const token = renderToken;
+    const q = currentQuery();
+    if (q.key !== queryKey) {
+      // The range moved (a new day) since the list loaded: start over.
+      els.loadMore.disabled = false;
+      reloadList();
+      return;
+    }
     try {
-      const older = await latestEntryBefore(windowStart, types);
+      const older = await latestBefore(windowStart, q);
       if (older !== null) {
-        const from = windowStartFor(older);
-        const [entries, beyond] = await Promise.all([
-          listEntries(from, windowStart, types),
-          latestEntryBefore(from, types),
-        ]);
+        const result = await loadWindows(Math.max(windowStartFor(older), q.start), windowStart, q);
         if (token !== renderToken || !active) return;
-        loaded = loaded.concat(newestFirst(entries));
-        windowStart = from;
-        hasMore = beyond !== null;
+        loaded = loaded.concat(result.entries);
+        windowStart = result.from;
+        hasMore = result.more;
       } else {
         hasMore = false;
       }
@@ -148,7 +230,7 @@ export function initDayList({
     teardownList();
 
     if (loaded.length === 0) {
-      els.list.append(messageCard(emptyText));
+      els.list.append(filter && isFilterOn(filter.filter) ? filter.emptyState() : messageCard(emptyText));
       return;
     }
 
@@ -324,6 +406,13 @@ export function initDayList({
 
   for (const name of changeEventsFor(types)) {
     window.addEventListener(name, () => reloadList({ keepRange: true }));
+  }
+  if (filter) {
+    window.addEventListener(DAY_CHANGED, () => onClockChange({ newDay: true }));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') onClockChange({ newDay: false });
+    });
+    window.addEventListener('pageshow', () => onClockChange({ newDay: false }));
   }
 
   // View lifecycle from app.js: render on enter, free everything on leave.

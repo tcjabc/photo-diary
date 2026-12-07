@@ -40,7 +40,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 
 ## Later
 - [ ] AI check (off by default, user's own endpoint/key, per-entry analyze, editable estimate text)
-- [ ] Filters by meal slot and date range
+- [x] Filters by meal slot and date range (Diet tab)
 - [ ] Charts
 - [ ] Optional getUserMedia in-app camera
 
@@ -70,6 +70,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - Weekly review: every figure is derived; only the rule is stored, in the existing `rules` store (no DB version bump), with id `rule-<weekStart>` (one per week); a fast belongs to the week it ended in; water averages over logged days; the current week counts days up to today; no grades or streaks
 - Drink: a meal field (`drink`, max 120 characters, plus `drinkPhotoBlob`/`drinkThumbBlob`), not a separate entry type, and not counted as water; a meal can be just a drink
 - Weight: record `{ id, takenAt, kg (20-400, 1 decimal) }` in the existing `weighIns` store (DB version 3 adds its `takenAt` index); kg only; each day counts once (its last reading); the headline is the 7-day average (needs 2+ days), never a single reading; change = vs the average 7 days earlier; not in the Home timeline, one row per day in Diet
+- Diet filters: Diet only (Workouts, Home, the review, CSV and backups ignore them); one meal slot (All / Breakfast / Lunch / Dinner / Snack) and one date range (All time, This week Mon-today, Last 7 days, This month, Last 30 days, Custom From/To); a slot shows only meals of that slot (no fasts, water or weight; meals with a missing or unknown slot only under All); ranges are stored as preset ids and re-resolved on load, resume and day change with calendar maths; kept in sessionStorage (`photo-diary.dietFilter`) only, never in settings or backups; no index or DB version bump (a predicate cursor finds the latest matching meal); a save that the filter hides shows a toast with "Show all"
 - Versioning: one `APP_VERSION` (`YYYY.MM.DD-N`) in `js/version.js`, shared by the page and the service worker; updates wait for a tap instead of auto-activating
 
 ## Open questions

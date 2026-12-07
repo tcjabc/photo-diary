@@ -111,7 +111,7 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
 ## Scope
 - v1: fast timer, photo entries, day grid, quick workout log, backup/restore, water log, Home dashboard widgets (all built).
 - v2: weight trend, weekly review and in-fasting-window flags on meals (all built).
-- Later: AI check (user's own endpoint/key), filters, charts.
+- Later: AI check (user's own endpoint/key), charts. Diet filters by meal slot and date range are built.
 
 ## Navigation and layout
 - **Tab bar:** **Home, Diet, Workouts, Settings**, with hash routes `#home`, `#diet`, `#workouts` and `#settings`.
@@ -154,10 +154,17 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
   - Open rows live in memory only while Home shows. They survive the re-render after an edit and are cleared on leave.
   - Photo blob URLs are created on expand and revoked on collapse, re-render and leave.
   - Yesterday's open state is in memory too: it survives re-renders (edits, change events, resume) and resets to collapsed on leaving Home and on `day-changed`. Its rows are only built while it's open; collapsing it revokes their photo URLs and forgets their open state.
-- **Diet and Workouts:** one shared module, `js/day-list.js`, mounted twice by `js/app.js` with `initDayList({ view, types, listId, loadMoreId, emptyText, errorText, showKind })`. Diet uses `['meal', 'fast', 'water', 'weight']`; Workouts uses `['workout']` with `showKind: false`.
+- **Diet and Workouts:** one shared module, `js/day-list.js`, mounted twice by `js/app.js` with `initDayList({ view, types, listId, loadMoreId, emptyText, errorText, showKind, filters })`. Diet uses `['meal', 'fast', 'water', 'weight']`; Workouts uses `['workout']` with `showKind: false`.
   - It loads 14-day windows from the newest entry of those types, and "Load more" adds the 14 days ending at the next older one (empty stretches are skipped).
   - Photo meals are grid tiles and everything else is a row. Tapping one opens its edit sheet.
   - Rollup types (water, weight) get one collapsible row per day under that day's cards instead of a card each, in source order (`ROLLUP_ORDER`: Water, then Weight); open rows are remembered while the tab shows.
+  - **Diet filters** (`filters` option, Diet only; `js/diet-filter.js`): a Filter button ("Filter · on" with an aria-label like "Filter, Lunch, last 30 days") opens a bottom sheet (`createSheet`) with two fieldsets of native radios, Meal (All / Breakfast / Lunch / Dinner / Snack) and Dates (All time, This week, Last 7 days, This month, Last 30 days, Custom), applied live, plus Done.
+    - A slot shows only meals of that slot (drink-only and legacy meals included; the list queries just `['meal']`, so no fasts, water or weight rows); meals with a missing or unknown slot show only under All. Window flags are unchanged.
+    - Ranges are preset ids resolved to `[start, end)` with calendar maths (`resolveRange`; This week = Monday to the end of today, `monthStart` in `js/time.js`), re-resolved on load, `day-changed`, visibilitychange and pageshow (those listeners exist only on the filtered list). Custom uses two `<input type="date">` (default the last 30 days, `max` today), validated in JS (`validateCustom`, errors in words through `aria-describedby`); the previous filter stays applied until both dates are valid.
+    - Paging stays inside the range: windows are clamped to `[start, end)` and anchored on the newest matching entry before the range end (`latestEntryBefore(ms, types, { slot })`); empty windows don't hide Load more (up to `MAX_EMPTY_WINDOWS` in a row). A filter change bumps the render token, revokes the thumbnails, reloads and scrolls to the top.
+    - When on, a summary line ("Lunch · Last 30 days", a polite `role="status"` updated after each load) with a 44px Clear ("Clear filters"; focus returns to Filter); no matches shows "No meals match …." ("No entries match …." for a range alone) with Clear.
+    - State lives in sessionStorage `photo-diary.dietFilter` (`{ slot, preset, from?, to? }`, validated on read by `normalizeFilter`, removed when off): it survives tab switches and an iOS reload, and is gone in a fresh session. Never in localStorage, settings or backups.
+    - A save of a meal, fast (start, end, edit), water or weigh-in while Diet shows and a filter is on, that the filter would hide (`wouldShow`), toasts "Saved. It's hidden by your Diet filter." with "Show all" (clears the filter). Deletes, discards and water linked to a meal don't.
 - **Weekly review (`#review`, `js/review.js`):** a full-height view with Back, week navigation and summary cards. Nothing but the rule is stored.
   - **Week navigation:** Previous / Next replace the hash. Next stops at the current week ("This week so far"); Previous stops at the week of the oldest entry or rule. A bad or future week shows the current week.
   - **Cards:** Fasting, Eating, Workouts, Water and Weight, each with an empty state.
@@ -173,8 +180,8 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
   - `loadWeek(key)` in `js/review.js` loads one week's records for the screen and the Home widget.
 - **Entry sources (`js/entries.js`):** meals, workouts, ended fasts and water. A new type is one more source with `list`, `latestBefore`, `open` and `changeEvent`.
   - A source with `rollup: { label, value(entries) }` (water, weight) is shown as one row per day in the day lists and left out of the Home timeline (`TIMELINE_TYPES`; `rollupFor(type)`).
-  - `listEntries`, `latestEntryBefore` and `changeEventsFor` take an optional `types` array.
-  - Entries carry card fields: `kind` (a small type label, "Workout"; empty for meals and fasts), `chips` (an array), `feeling` (a `{ emoji, word }` step or null) and `details`. They also carry fields for Home's expanded row: `label` (slot or type), `facts` (`[{ term, value }]`) and `note` (the full details).
+  - `listEntries`, `latestEntryBefore` and `changeEventsFor` take an optional `types` array. `latestEntryBefore(ms, types, options)` passes `options` to each source's `latestBefore`; meals read `{ slot }` (a predicate cursor, `findLastByIndex` in `js/db.js`), the others ignore it.
+  - Entries carry card fields: `kind` (a small type label, "Workout"; empty for meals and fasts), `chips` (an array), `feeling` (a `{ emoji, word }` step or null) and `details`. They also carry fields for Home's expanded row: `label` (slot or type), `facts` (`[{ term, value }]`) and `note` (the full details). Meal entries also carry `slot` (the stored value) for the Diet filter.
   - Cards are rendered by `entryText` in `js/entry-text.js`, with the feeling as an "emoji word" chip. `entryLabel` summarises a card for screen readers, in words only.
 - **FAB:** adding entries goes through the floating "+" (`js/fab.js`) on Home, Diet and Workouts (hidden on Settings), not per-view Add buttons.
   - The same menu shows everywhere, rendered from one `MENU_ITEMS` array (`{ action, label, run, liveLabel?, soon? }`): Log meal, Log water, Log weight, Log workout and Start fast / End fast. The `liveLabel` is refreshed each time the menu opens.
@@ -192,6 +199,7 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
   - `js/rating.js`: `mountRating`, a reusable N-step rating. Steps show their emoji, the ends show their words, and the selected value reads "emoji word". aria-labels use the words. Meals use it with `FEELING_LABELS`, workouts with `EFFORT_LABELS`.
   - `js/entry-text.js`: card text (title, meta "Slot · time", chips, the feeling chip, the drink line, one details line).
   - `js/day-list.js`: the Diet and Workouts lists.
+  - `js/diet-filter.js`: the Diet filter sheet, summary line and hidden-after-save toast (`mountDietFilter`), plus pure helpers (`resolveRange`, `validateCustom`, `normalizeFilter`, `summaryText`, `wouldShow`).
   - `js/toast.js`: `showToast(message, { action: { label, run }, duration = 5000 })` → `{ dismiss }`. One `role="status"` region above the FAB and tab bar (safe areas respected); up to 3 stack, oldest dropped first; the timer pauses while hovered or focused; `duration: 0` is sticky. `showUndoToast(message, { undo, undoneMessage })` is the shared Undo pattern (new water records and refills, new weigh-ins). Used for Undo and the DB upgrade notices.
 - The install hint sits at the top of `<main>` in the page flow, so it never covers the FAB or lists.
 

@@ -18,7 +18,9 @@
 //   line as the title.
 // - title, feeling and the drink fields aren't indexed, so no DB version
 //   bump was needed.
-import { STORES, get, put, remove, getAllByIndex, getPageByIndex } from './db.js';
+import {
+  STORES, get, put, remove, getAllByIndex, getPageByIndex, findLastByIndex,
+} from './db.js';
 import { feelingStep } from './feelings.js';
 
 export const MEALS_CHANGED = 'meals-changed';
@@ -135,7 +137,16 @@ export function listMealsNewestFirst({ upper = Infinity, limit }) {
 }
 
 // takenAt of the latest meal with takenAt < ms, or null (list paging).
-export async function latestMealBefore(ms) {
+// With `slot`, only meals of that slot count (Diet's slot filter): a
+// reverse cursor that skips other slots, no extra index.
+export async function latestMealBefore(ms, { slot = null } = {}) {
+  if (slot) {
+    const meal = await findLastByIndex(STORES.meals, 'takenAt', {
+      range: IDBKeyRange.upperBound(ms, true),
+      predicate: (m) => m.slot === slot,
+    });
+    return meal ? meal.takenAt : null;
+  }
   const [meal] = await getPageByIndex(STORES.meals, 'takenAt', {
     range: IDBKeyRange.upperBound(ms, true),
     direction: 'prev',

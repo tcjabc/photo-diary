@@ -139,6 +139,7 @@ initDayList({
   loadMoreId: 'diet-load-more',
   emptyText: 'Nothing logged yet. Tap + to log a meal, water or your weight, or start a fast.',
   errorText: "Couldn't load your meals, fasts, water and weight. Try reopening the app.",
+  filters: { slot: true, range: true }, // js/diet-filter.js
 });
 initDayList({
   view: 'workouts',

@@ -212,7 +212,13 @@
   <section data-view="diet" aria-labelledby="diet-title" hidden>
     <header class="view-header">
       <h1 id="diet-title">Diet</h1>
+      <!-- Filters by meal slot and date range (js/diet-filter.js). -->
+      <button type="button" class="compact filter-open" id="diet-filter-open" aria-haspopup="dialog">Filter</button>
     </header>
+    <div class="filter-summary" id="diet-filter-summary" hidden>
+      <p class="filter-summary-text" id="diet-filter-status" role="status" aria-live="polite"></p>
+      <button type="button" class="compact" id="diet-filter-clear" aria-label="Clear filters">Clear</button>
+    </div>
     <div id="diet-list"></div>
     <button type="button" class="load-more" id="diet-load-more" hidden>Load more</button>
   </section>
@@ -608,6 +614,43 @@
       <button type="button" class="danger" id="weight-delete" hidden>Delete</button>
       <button type="button" data-sheet-close>Cancel</button>
       <button type="submit" class="primary" id="weight-save" disabled>Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Diet filter sheet (js/diet-filter.js): choices apply live; Done closes. -->
+<dialog class="sheet" id="diet-filter-sheet" aria-labelledby="diet-filter-title">
+  <form class="sheet-body" id="diet-filter-form" method="dialog" novalidate>
+    <header class="sheet-header">
+      <h2 class="sheet-title" id="diet-filter-title">Filter Diet</h2>
+      <button type="button" class="icon-button" data-sheet-close aria-label="Close" autofocus>×</button>
+    </header>
+
+    <fieldset class="field">
+      <legend class="field-label">Meal</legend>
+      <div class="choice-chips" id="diet-filter-slots"></div>
+    </fieldset>
+
+    <fieldset class="field">
+      <legend class="field-label">Dates</legend>
+      <div class="choice-chips" id="diet-filter-ranges"></div>
+      <div class="filter-custom" id="diet-filter-custom" hidden>
+        <div class="filter-dates">
+          <div class="field">
+            <label class="field-label" for="diet-filter-from">From</label>
+            <input class="input" type="date" id="diet-filter-from" aria-describedby="diet-filter-error">
+          </div>
+          <div class="field">
+            <label class="field-label" for="diet-filter-to">To</label>
+            <input class="input" type="date" id="diet-filter-to" aria-describedby="diet-filter-error">
+          </div>
+        </div>
+        <p class="form-error" id="diet-filter-error" role="alert" hidden></p>
+      </div>
+    </fieldset>
+
+    <div class="button-row sheet-actions">
+      <button type="submit" class="primary">Done</button>
     </div>
   </form>
 </dialog>

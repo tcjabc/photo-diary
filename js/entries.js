@@ -30,6 +30,8 @@
 //   windowFlag   - meals: 'during-fast', 'after-window' or null (inside the
 //                  window, no fast context, drink-only or flags off),
 //                  derived from all fasts on every list (js/window-flags.js)
+//   slot         - meals: the stored slot id as is ('lunch'; may be missing
+//                  or unknown after a restore), for Diet's slot filter
 // Home's expanded row:
 //   label        - slot or type label ("Lunch", "Workout", "Fast")
 //   facts        - [{ term, value }] lines (duration, fast times…)
@@ -39,7 +41,8 @@
 // optionally alsoOn (more events that change its entries; meals: fasts and
 // the window flag setting),
 // list(startMs, endMs) (entries with startMs <= at < endMs),
-// latestBefore(ms) (the latest `at` < ms, or null; list paging) and
+// latestBefore(ms, options) (the latest `at` < ms, or null; list paging;
+// options.slot limits meals to one slot, the other sources ignore it) and
 // open(id) (the edit sheet). A new entry type is one more object in
 // SOURCES. Every function below takes an optional `types` array
 // (e.g. ['meal', 'fast']) to use only those sources; null = all.
@@ -113,6 +116,7 @@ const SOURCES = [
           drink: drink || drinkThumb ? { text: drink, thumbBlob: drinkThumb, isTitle: drinkIsTitle } : null,
           water: linked.get(m.id) ?? '',
           windowFlag: shownFlag(m, fasts),
+          slot: m.slot,
           label: slotLabel(m.slot),
           facts: [],
           note: details,
@@ -288,9 +292,10 @@ export async function listEntries(startMs, endMs, types = null) {
   return lists.flat().sort((a, b) => a.at - b.at);
 }
 
-// The latest `at` < ms, or null when nothing is older.
-export async function latestEntryBefore(ms, types = null) {
-  const times = await Promise.all(sourcesFor(types).map((s) => s.latestBefore(ms)));
+// The latest `at` < ms, or null when nothing is older. `options.slot`
+// counts only meals of that slot (the other sources ignore it).
+export async function latestEntryBefore(ms, types = null, options = {}) {
+  const times = await Promise.all(sourcesFor(types).map((s) => s.latestBefore(ms, options)));
   const found = times.filter((t) => t !== null);
   return found.length ? Math.max(...found) : null;
 }

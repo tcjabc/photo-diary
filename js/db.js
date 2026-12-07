@@ -174,6 +174,25 @@ export function getPageByIndex(storeName, indexName, { range = null, direction =
   });
 }
 
+// The last record (highest index value) in `range` for which
+// predicate(record) is true, or null: a reverse cursor over the index that
+// skips records until one matches. Used for filtered list paging (Diet's
+// slot filter: the latest meal of one slot) without an extra index.
+export async function findLastByIndex(storeName, indexName, { range = null, predicate }) {
+  const found = await transaction(storeName, 'readonly', (s) => {
+    const out = { value: null };
+    const request = s[storeName].index(indexName).openCursor(range, 'prev');
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      if (predicate(cursor.value)) out.value = cursor.value;
+      else cursor.continue();
+    };
+    return out; // filled by the time the transaction completes
+  });
+  return found.value;
+}
+
 export function getAllKeys(storeName) {
   return transaction(storeName, 'readonly', (s) => s[storeName].getAllKeys());
 }

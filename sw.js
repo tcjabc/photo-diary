@@ -32,6 +32,7 @@ const APP_SHELL = [
   './js/csv-export.js',
   './js/dashboard.js',
   './js/day-list.js',
+  './js/diet-filter.js',
   './js/day-watch.js',
   './js/db.js',
   './js/entries.js',
