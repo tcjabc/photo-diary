@@ -154,6 +154,8 @@
   --feeling-col: 1.75rem;        /* fixed emoji column, so emojis line up */
   --timeline-photo: 9rem;        /* photo in an expanded row */
   --facts-term-width: 5.5rem;    /* "Duration", "Protocol" in expanded rows */
+  --day-icon: 1.125rem;          /* sunrise-to-sunset icon next to "Today" */
+  --chevron-disclosure-rotate: 90deg; /* Yesterday header: right -> down when open */
 
   /* Drink on meals */
   --drink-thumb: 4rem;           /* meal sheet preview, Home expanded row */

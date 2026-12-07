@@ -35,6 +35,7 @@ Status key: [ ] planned, [~] in progress, [x] live
 - [x] Bottle level carries over midnight (derived)
 - [x] Review nudge lasts all week until last week's review is opened
 - [x] CSV export (zip of seven CSVs, not a backup)
+- [x] Home: Today sunrise-sunset icon, Yesterday collapsed
 
 ## Later
 - [ ] AI check (off by default, user's own endpoint/key, per-entry analyze, editable estimate text)

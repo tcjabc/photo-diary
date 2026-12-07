@@ -182,17 +182,25 @@
     </div>
 
     <section class="home-section" aria-labelledby="home-today-title">
-      <h2 id="home-today-title">Today</h2>
+      <!-- Sunrise to sunset: the list runs morning to night. -->
+      <h2 class="day-heading" id="home-today-title"><svg class="day-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 18h20M9.7 9.3A9 9 0 0 1 21 18"/><circle class="day-icon-sun" cx="5.1" cy="12.2" r="1.75"/></svg>Today</h2>
       <ol class="timeline" id="home-today"></ol>
       <p class="card placeholder" id="home-today-empty" hidden>Nothing logged today</p>
     </section>
 
+    <!-- Yesterday: collapsed by default (js/home.js); the list is only built while open. -->
     <section class="home-section" id="home-yesterday-section" aria-labelledby="home-yesterday-title" hidden>
-      <header class="section-head">
-        <h2 id="home-yesterday-title">Yesterday</h2>
-        <span class="section-note" id="home-yesterday-water" hidden></span>
-      </header>
-      <ol class="timeline" id="home-yesterday"></ol>
+      <h2 class="day-toggle-heading">
+        <button type="button" class="day-toggle" id="home-yesterday-toggle" aria-expanded="false" aria-controls="home-yesterday">
+          <span class="day-toggle-label" id="home-yesterday-title">Yesterday</span>
+          <span class="day-toggle-meta">
+            <span class="section-note" id="home-yesterday-count"></span>
+            <span class="section-note day-toggle-water" id="home-yesterday-water" hidden></span>
+          </span>
+          <svg class="widget-chevron day-toggle-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </h2>
+      <ol class="timeline" id="home-yesterday" hidden></ol>
     </section>
   </section>
 

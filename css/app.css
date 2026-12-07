@@ -1290,17 +1290,75 @@ textarea.input {
   }
 }
 
-/* Section header with a note on the right (Yesterday's water total). */
-.section-head {
+/* Today heading: the sunrise-to-sunset icon before the text (muted, like h2). */
+.day-heading {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.day-icon {
+  flex: none;
+  width: var(--day-icon);
+  height: var(--day-icon);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.day-icon-sun {
+  fill: currentColor;
+}
+
+/* Yesterday heading: a full-width disclosure button keeping the h2 look.
+   Label | count ... water total | chevron. No transition (instant). */
+.day-toggle-heading {
   margin-bottom: var(--space-2);
 }
 
-.section-head h2 {
-  margin: 0;
+.day-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--tap-target);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+}
+
+.day-toggle-label {
+  flex: none;
+}
+
+/* Count on the left, water total pushed right; wraps (water to its own
+   line, still right-aligned) rather than overlapping at large text sizes. */
+.day-toggle-meta {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  min-width: 0;
+  font-weight: normal;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.day-toggle-water {
+  margin-left: auto;
+}
+
+.day-toggle[aria-expanded="true"] .day-toggle-chevron {
+  transform: rotate(var(--chevron-disclosure-rotate));
 }
 
 .section-note {

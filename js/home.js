@@ -24,10 +24,19 @@
 //   a row stays open after editing it) and forgotten when Home is left.
 // - Photos (meal and drink): blob URLs are created when a row expands and
 //   revoked when it collapses, on every re-render and when Home is left.
+// - Today's heading has a sunrise-to-sunset icon (index.html): the list runs
+//   morning to night, oldest first, like Yesterday's.
+// - Yesterday is collapsed by default behind a disclosure button (label,
+//   "3 entries", the water total, a chevron). Its rows are only built while
+//   it is open, so a collapsed Yesterday holds no rows and no blob URLs;
+//   collapsing it revokes its rows' photos and forgets their open state.
+//   The open state lives in memory while Home shows: it survives re-renders
+//   (edits, change events, resume) and resets to collapsed when Home is left
+//   and when the date rolls over (DAY_CHANGED).
 // - Re-renders on entering Home, on any entry change event, when the app
 //   comes back to the foreground and when the date rolls over (DAY_CHANGED).
 import { listEntries, openEntry, ENTRY_CHANGE_EVENTS, TIMELINE_TYPES } from './entries.js';
-import { waterTotal, formatMl } from './water.js';
+import { waterTotal, formatMlNumber } from './water.js';
 import { windowFlagChip, windowFlagMarker, FLAG_TEXT } from './window-flags.js';
 import { DAY_CHANGED } from './day-watch.js';
 import { dateKey, dayRange, formatTime } from './time.js';
@@ -38,6 +47,8 @@ let renderToken = 0;
 const entriesByKey = new Map(); // "type:id" -> entry
 const expanded = new Set();     // keys of open rows (in memory only)
 const photoUrls = new Map();    // key -> blob URLs of an open row's photos
+let yesterdayOpen = false;      // Yesterday disclosure (in memory only)
+let yesterdayEntries = [];      // last loaded Yesterday entries
 
 function revokePhoto(key) {
   for (const url of photoUrls.get(key) ?? []) URL.revokeObjectURL(url);
@@ -89,13 +100,51 @@ async function render() {
   fillTimeline(els.today, today);
   els.todayEmpty.textContent = 'Nothing logged today';
   els.todayEmpty.hidden = today.length > 0;
-  fillTimeline(els.yesterday, yesterday);
+  yesterdayEntries = yesterday;
+  if (yesterday.length === 0) yesterdayOpen = false;
+  showYesterday();
   els.yesterdaySection.hidden = yesterday.length === 0;
-  els.yesterdayWater.textContent = yesterdayWater > 0 ? `Water ${formatMl(yesterdayWater)}` : '';
+  // Non-breaking spaces keep "12 entries" and "12,345 ml" whole when the
+  // header wraps at large text sizes (it may only break after "Water").
+  els.yesterdayCount.textContent = yesterday.length === 1 ? '1\u00a0entry' : `${yesterday.length}\u00a0entries`;
+  els.yesterdayWater.textContent = yesterdayWater > 0 ? `Water ${formatMlNumber(yesterdayWater)}\u00a0ml` : '';
   els.yesterdayWater.hidden = yesterdayWater === 0;
 
   // Forget open rows whose entry is gone (deleted, or moved off these days).
   for (const key of [...expanded]) if (!entriesByKey.has(key)) expanded.delete(key);
+}
+
+// Applies the Yesterday disclosure state: builds the rows while open,
+// keeps the list empty (no rows, no blob URLs) while collapsed.
+function showYesterday() {
+  els.yesterdayToggle.setAttribute('aria-expanded', String(yesterdayOpen));
+  els.yesterday.hidden = !yesterdayOpen;
+  if (yesterdayOpen) fillTimeline(els.yesterday, yesterdayEntries);
+}
+
+// Collapses Yesterday: revokes its rows' photos, forgets their open state.
+function collapseYesterday() {
+  yesterdayOpen = false;
+  if (!els) return;
+  for (const li of els.yesterday.querySelectorAll('.timeline-item')) {
+    const key = li.dataset.entryKey;
+    revokePhoto(key);
+    expanded.delete(key);
+    entriesByKey.delete(key);
+  }
+  els.yesterday.replaceChildren();
+  els.yesterday.hidden = true;
+  els.yesterdayToggle.setAttribute('aria-expanded', 'false');
+}
+
+function onYesterdayToggle() {
+  if (yesterdayOpen) {
+    collapseYesterday();
+  } else {
+    yesterdayOpen = true;
+    els.yesterday.replaceChildren();
+    showYesterday();
+  }
 }
 
 function fillTimeline(list, entries) {
@@ -265,14 +314,21 @@ export function initHome() {
     yesterday: document.getElementById('home-yesterday'),
     yesterdaySection: document.getElementById('home-yesterday-section'),
     yesterdayWater: document.getElementById('home-yesterday-water'),
+    yesterdayCount: document.getElementById('home-yesterday-count'),
+    yesterdayToggle: document.getElementById('home-yesterday-toggle'),
   };
   if (!els.today) return;
 
   els.today.addEventListener('click', onTimelineClick);
   els.yesterday.addEventListener('click', onTimelineClick);
+  els.yesterdayToggle.addEventListener('click', onYesterdayToggle);
 
   for (const name of ENTRY_CHANGE_EVENTS) window.addEventListener(name, render);
-  window.addEventListener(DAY_CHANGED, render);
+  // A new day: what was Today is now Yesterday, shown collapsed.
+  window.addEventListener(DAY_CHANGED, () => {
+    collapseYesterday();
+    render();
+  });
 
   // Coming back to the app (possibly on a new day): refresh. This never
   // touches the sheets, which may be open over Home.
@@ -289,7 +345,11 @@ export function initHome() {
       active = false;
       renderToken += 1;
       expanded.clear();
+      yesterdayOpen = false;
+      yesterdayEntries = [];
       teardown();
+      els.yesterday.hidden = true;
+      els.yesterdayToggle.setAttribute('aria-expanded', 'false');
     }
   });
 }

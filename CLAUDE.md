@@ -123,7 +123,9 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
   - Tapping the active tab smooth-scrolls to the top, or jumps there with `prefers-reduced-motion`.
   - `.app-main` pads its bottom by `--scroll-end-clearance` plus the safe area, so the last item scrolls clear of the FAB and tab bar.
 - **Times:** `formatTime` in `js/time.js` is the one time format everywhere: 24-hour, zero-padded "09:03" (hand-rolled, not locale-dependent). Lists use tabular numerals.
-- **Home ("My day"):** a dashboard of widgets in a fixed order, then a Today timeline and a Yesterday section (hidden when it has no timeline entries; its header shows the day's derived water total as muted text when non-zero).
+- **Home ("My day"):** a dashboard of widgets in a fixed order, then a Today timeline and a Yesterday section (hidden when it has no timeline entries; water alone doesn't show it). Both run oldest to newest.
+  - The Today heading has a small sunrise-to-sunset icon before the text (inline SVG, `--day-icon`, `currentColor`, decorative).
+  - Yesterday is collapsed by default. Its header is a disclosure `<button aria-expanded aria-controls="home-yesterday">` inside the h2: "Yesterday", the entry count ("3 entries" / "1 entry") in muted text, the day's derived water total on the right when non-zero ("Water 1,660 ml"), and a chevron pointing right, or down when open (`--chevron-disclosure-rotate`). The list uses `hidden` while collapsed. No transition.
   - **Fast widget** (`js/fast-card.js`, full width): a status chip, a compact row and an expandable card, all from `getFastPhase`.
     - Fasting (blue, `--fast`): the ring FILLS and the clock COUNTS UP, "Fasting · 12:03:10", "Goal 19:00 (16h)"; after the goal the ring stays full in green (`--ring-complete`), "Goal reached · +0:42". Card: elapsed in the ring, "of 16h" or "+H:MM:SS over goal", start and goal times, End fast and Edit.
     - Eating window (amber, `--eat`): the ring starts full and DRAINS, the clock COUNTS DOWN, "Eating window · 5:41:20 left", "Closes 21:50". Card: "Closes at …", opened time, the fast it follows, "N meals this window" (meals with takenAt in the window, recounted on meals-changed), Start fast and Edit last fast.
@@ -150,6 +152,7 @@ IndexedDB `photo-diary`, **version 3** (`js/db.js`). Version 2 added the `water`
     - an Edit button, which opens the sheet. Tapping the row itself never opens the sheet.
   - Open rows live in memory only while Home shows. They survive the re-render after an edit and are cleared on leave.
   - Photo blob URLs are created on expand and revoked on collapse, re-render and leave.
+  - Yesterday's open state is in memory too: it survives re-renders (edits, change events, resume) and resets to collapsed on leaving Home and on `day-changed`. Its rows are only built while it's open; collapsing it revokes their photo URLs and forgets their open state.
 - **Diet and Workouts:** one shared module, `js/day-list.js`, mounted twice by `js/app.js` with `initDayList({ view, types, listId, loadMoreId, emptyText, errorText, showKind })`. Diet uses `['meal', 'fast', 'water', 'weight']`; Workouts uses `['workout']` with `showKind: false`.
   - It loads 14-day windows from the newest entry of those types, and "Load more" adds the 14 days ending at the next older one (empty stretches are skipped).
   - Photo meals are grid tiles and everything else is a row. Tapping one opens its edit sheet.
