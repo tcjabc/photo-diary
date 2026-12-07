@@ -63,9 +63,11 @@
       <button type="button" class="icon-button" data-dismiss aria-label="Remind me tomorrow">×</button>
     </aside>
 
-    <!-- Dashboard widgets, fixed order: Fast (js/fast-card.js), then Water,
-         Meals, Workouts and Weight (js/dashboard.js). Buttons never sit inside links. -->
-    <div class="widgets">
+    <!-- Home, fixed order (DOM order = visual order): Fast (js/fast-card.js),
+         Water + Meals (js/dashboard.js), the Today timeline (js/home.js), then
+         Workouts, Weight and Weekly review (js/dashboard.js), then Yesterday.
+         The widgets are two grids around Today. Buttons never sit inside links. -->
+    <div class="widgets widgets-top">
       <section class="widget widget-wide home-fast" id="home-fast" aria-labelledby="home-fast-title">
         <header class="fast-head">
           <h2 id="home-fast-title">Fast</h2>
@@ -131,7 +133,16 @@
         </a>
         <button type="button" class="compact widget-action" id="widget-meals-log">Log meal</button>
       </section>
+    </div>
 
+    <section class="home-section home-today" aria-labelledby="home-today-title">
+      <!-- Sunrise to sunset: the list runs morning to night. -->
+      <h2 class="day-heading" id="home-today-title"><svg class="day-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 18h20M9.7 9.3A9 9 0 0 1 21 18"/><circle class="day-icon-sun" cx="5.1" cy="12.2" r="1.75"/></svg>Today</h2>
+      <ol class="timeline" id="home-today"></ol>
+      <p class="card placeholder" id="home-today-empty" hidden>Nothing logged today</p>
+    </section>
+
+    <div class="widgets">
       <section class="widget widget-wide widget-workouts" aria-labelledby="widget-workouts-title">
         <a class="widget-link widget-body" href="#workouts">
           <div class="widget-head">
@@ -180,13 +191,6 @@
         </a>
       </section>
     </div>
-
-    <section class="home-section" aria-labelledby="home-today-title">
-      <!-- Sunrise to sunset: the list runs morning to night. -->
-      <h2 class="day-heading" id="home-today-title"><svg class="day-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 18h20M9.7 9.3A9 9 0 0 1 21 18"/><circle class="day-icon-sun" cx="5.1" cy="12.2" r="1.75"/></svg>Today</h2>
-      <ol class="timeline" id="home-today"></ol>
-      <p class="card placeholder" id="home-today-empty" hidden>Nothing logged today</p>
-    </section>
 
     <!-- Yesterday: collapsed by default (js/home.js); the list is only built while open. -->
     <section class="home-section" id="home-yesterday-section" aria-labelledby="home-yesterday-title" hidden>

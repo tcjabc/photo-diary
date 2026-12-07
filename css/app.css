@@ -811,6 +811,14 @@ textarea.input {
   margin-bottom: var(--space-6);
 }
 
+/* The Today timeline sits between the two widget grids (Fast, Water +
+   Meals above; Workouts, Weight, Weekly review below), spaced like the
+   widgets themselves. Yesterday keeps the larger gap after the second grid. */
+.widgets-top,
+.home-today {
+  margin-bottom: var(--widget-gap);
+}
+
 .widget {
   display: flex;
   flex-direction: column;
